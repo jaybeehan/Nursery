@@ -160,7 +160,39 @@
     return { holes: Object.values(by).map(b => ({ ...b, avg: b.over / b.plays })).sort((a, b) => b.avg - a.avg), t };
   }
 
-  const api = { TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
+  // World Handicap System, as Golf Canada uses it: rounds in the average, then the adjustment for few scores.
+  const HCP = n => n < 3 ? null : n === 3 ? [1, -2] : n === 4 ? [1, -1] : n === 5 ? [1, 0] : n === 6 ? [2, -1] : n <= 8 ? [2, 0] : n <= 11 ? [3, 0] : n <= 14 ? [4, 0] : n <= 16 ? [5, 0] : n <= 18 ? [6, 0] : n === 19 ? [7, 0] : [8, 0];
+  const r1 = x => Math.round(x * 10 + (x < 0 ? -1e-7 : 1e-7)) / 10;
+  function indexOf(diffs) {
+    const last = diffs.slice(-20), t = HCP(last.length);
+    if (!t) return null;
+    const best = [...last].sort((a, b) => a - b).slice(0, t[0]);
+    return Math.min(54, r1(best.reduce((a, b) => a + b, 0) / t[0] + t[1]));
+  }
+  const courseHandicap = (index, tee, par = 71) => Math.round(index * C.rating[tee][1] / 113 + C.rating[tee][0] - par);
+  // Highest score that counts on a hole: net double bogey, or par plus 5 before you have an index.
+  function cap(par, hcp, ch) {
+    if (ch == null) return par + 5;
+    const n = Math.abs(ch), s = Math.floor(n / 18) + ((ch >= 0 ? hcp : 19 - hcp) <= n % 18 ? 1 : 0);
+    return par + 2 + (ch >= 0 ? s : -s);
+  }
+  // Nursery rounds need all 18 holes. Red is skipped: the book does not say if its rating is the men's.
+  function handicap(rounds, other) {
+    let skipped = 0;
+    const ev = rounds.map(r => ({ date: r.date, r })).concat((other || []).map(o => ({ date: o.date, o }))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0), diffs = [];
+    for (const { r, o } of ev) {
+      if (o) { diffs.push(r1(113 / o.slope * (o.score - o.rating))); continue; }
+      const hs = Object.entries(r.holes).filter(([, s]) => s.score);
+      if (hs.length < 18 || !C.rating[r.tee] || r.tee === 'Red') { skipped++; continue; }
+      const now = indexOf(diffs), ch = now == null ? null : courseHandicap(now, r.tee), [rating, slope] = C.rating[r.tee];
+      const adj = hs.reduce((a, [n, s]) => a + Math.min(s.score, cap(s.par, C.holes[n - 1].hcp, ch)), 0);
+      diffs.push(r1(113 / slope * (adj - rating)));
+    }
+    const t = HCP(Math.min(20, diffs.length));
+    return { index: indexOf(diffs), count: diffs.length, used: t ? t[0] : 0, diffs, skipped };
+  }
+
+  const api = { handicap, courseHandicap, indexOf, cap, TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

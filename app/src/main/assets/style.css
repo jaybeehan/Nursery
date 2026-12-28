@@ -26,7 +26,7 @@ nav button[aria-current]{color:var(--head);box-shadow:inset 0 3px var(--head)}
 .fcb div{flex:1;padding:4px 0 5px;font-size:13px;color:var(--soft)}
 .fcb b{display:block;font-size:27px;line-height:1.05;color:var(--ink)}
 .fcb .mid b{font-size:36px;line-height:.9;color:var(--head)}
-#map{flex:1;min-height:0;position:relative;touch-action:none;background:#dfe9d3;overflow:hidden}
+#map{flex:1;min-height:0;position:relative;touch-action:none;background:var(--bg);overflow:hidden}
 #map svg{position:absolute;inset:0;width:100%;height:100%}
 #map .chip{position:absolute;left:8px;top:8px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px;font-weight:600;max-width:60%}
 #map .fit{position:absolute;right:8px;top:8px;min-height:40px}
@@ -66,6 +66,7 @@ textarea{width:100%;min-height:130px;border:1px solid #9fb0a4;border-radius:10px
 #green{flex:1;min-height:0;touch-action:none;background:var(--bg)}
 #green svg{width:100%;height:100%;display:block}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink);margin-right:7px;vertical-align:-2px;flex:none}
-.hole #tees{font-size:16px;width:auto;min-height:36px;padding:0 10px;margin-top:3px;border:1px solid rgba(255,255,255,.55);border-radius:8px}
-.tee{display:flex;align-items:center;width:100%;text-align:left;min-height:64px;margin-bottom:8px}
-.tee span{flex:1}.tee small{display:block;font-weight:500;font-size:14px;color:var(--soft)}.tee b{font-size:24px}
+#map .float{position:absolute;right:8px;bottom:8px;display:flex;gap:8px}
+#map .float button[hidden]{display:none}
+.hcp{display:flex;gap:10px;margin:0 0 8px}.hcp div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--soft);font-size:14px}.hcp b{display:block;font-size:34px;line-height:1.1;color:var(--head)}
+input[type=date],input[type=text]{height:44px;border:1px solid #9fb0a4;border-radius:8px;background:#fff;padding:0 8px;max-width:210px}

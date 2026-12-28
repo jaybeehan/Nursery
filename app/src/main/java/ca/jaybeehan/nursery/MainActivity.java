@@ -13,6 +13,8 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.util.AtomicFile;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -38,6 +40,7 @@ public class MainActivity extends Activity implements LocationListener {
     private LocationManager gps;
     private boolean wantGps, resumed;
     private String pendingExport;
+    private WebView printer; // Kept until the next print, or Android may drop the page mid-way.
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -229,6 +232,28 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface
         public void importData() {
             startSafely(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OPEN_FILE);
+        }
+
+        /** Hands the booklet to Android's print screen, where Save as PDF is the usual choice. */
+        @JavascriptInterface
+        public void print(String html, String name) {
+            runOnUiThread(() -> {
+                printer = new WebView(MainActivity.this);
+                printer.setWebViewClient(new WebViewClient() {
+                    private boolean done;
+
+                    @Override
+                    public void onPageFinished(WebView v, String url) {
+                        if (done) return;
+                        done = true;
+                        PrintAttributes page = new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.NA_LETTER.asLandscape())
+                                .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
+                        ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(name, v.createPrintDocumentAdapter(name), page);
+                    }
+                });
+                printer.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+            });
         }
 
         private void startSafely(Intent i, int code) {

@@ -42,3 +42,20 @@ test('wedges are named by loft and step down evenly', () => {
   assert.equal(w.map(c => c.tag).join(' '), 'PW 52° 56° 60°'); assert.ok(w.every(c => c.on));
   for (let i = 1; i < 4; i++) assert.ok(w[i - 1].yds - w[i].yds >= 10 && w[i - 1].yds - w[i].yds <= 18);
 });
+test('handicap follows the World Handicap System tables', () => {
+  const o = (score, i = 0) => ({ date: `2026-06-${String(i + 1).padStart(2, '0')}`, score, rating: 71, slope: 113 });
+  assert.equal(L.handicap([], [o(91), o(92)]).index, null);
+  assert.equal(L.handicap([], [o(91), o(92), o(95)]).index, 18);            // lowest 20.0, less 2
+  assert.equal(L.handicap([], [91, 92, 95, 96, 97, 99].map(o)).index, 19.5); // average of lowest two, less 1
+  const many = Array.from({ length: 25 }, (_, i) => o(i < 5 ? 70 : 85 + (i % 10), i)), h = L.handicap([], many);
+  assert.equal(h.used, 8); assert.equal(h.index, 15.5);                      // old low rounds have dropped out
+  assert.equal(L.courseHandicap(18, 'White'), 20);
+  assert.equal(L.cap(4, 2, 20), 8); assert.equal(L.cap(4, 3, 20), 7); assert.equal(L.cap(5, 1, null), 10);
+});
+test('blow-up holes are capped, and part rounds and Red are not counted', () => {
+  const holes = Object.fromEntries(C.holes.map(h => [h.n, { par: h.par, score: h.par + 1 }])), rd = (tee, x) => ({ date: '2026-07-01', tee, holes: { ...holes, ...x } });
+  const a = L.handicap([rd('White', { 1: { par: 4, score: 14 } })], []).diffs[0], b = L.handicap([rd('White', { 1: { par: 4, score: 9 } })], []).diffs[0];
+  assert.equal(a, b);
+  const part = { date: '2026-07-01', tee: 'White', holes: { 1: { par: 4, score: 5 } } };
+  assert.equal(L.handicap([part, rd('Red', {})], []).skipped, 2);
+});
