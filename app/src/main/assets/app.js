@@ -71,7 +71,7 @@ function toggleGps() {
 
 /* ---------- play ---------- */
 function go(n) {
-  U.hole = (n + 17) % 18 + 1; U.target = null; U.club = null; U.v = null; U.start = null;
+  U.hole = (n + 17) % 18 + 1; U.target = null; U.club = null; U.ring = null; U.v = null; U.start = null;
   if (S.round) { S.round.at = U.hole; save(); }
   render();
 }
@@ -96,7 +96,7 @@ function pickHole() {
 }
 function mapSeg() {
   $('#body').innerHTML = `<div class="fcb" id="fcb"></div><div id="map"><svg aria-label="Map of the hole. Tap to measure."></svg><div class="chip" id="chip"></div><button class="fit" id="fit">Reset</button><button id="log" class="main" hidden></button><div class="float"><button id="shot" hidden></button><button id="gps"></button></div></div><div class="panel" id="panel"></div>`;
-  $('#fit').onclick = () => { U.v = null; U.target = null; U.club = null; drawPlay(); };
+  $('#fit').onclick = () => { U.v = null; U.target = null; U.club = null; U.ring = null; drawPlay(); };
   $('#gps').onclick = toggleGps;
   bindMap($('#map')); buildMap(); drawPlay();
 }
@@ -157,6 +157,15 @@ function drawPlay() {
   let g = marks(h, v, o.back);
   let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : `From the ${S.tee} tee`;
   U.spot = target ? toScreen(v, target) : null;
+  // Everywhere the picked club reaches from you. It stays while you move the target, so you can aim along it.
+  const ring = U.ring && clubs.find(x => x.id === U.ring);
+  if (ring) {
+    const p = toScreen(v, o.p), q = toScreen(v, target || h.c), R = ring.yds / COURSE.yd * v.k, at = Math.atan2(q[1] - p[1], q[0] - p[0]), n = `${ring.tag} ${ring.yds}`;
+    g += `<circle id="ring" cx="${p[0]}" cy="${p[1]}" r="${R}" fill="#fff" fill-opacity=".1" stroke="#14231b" stroke-opacity=".55" stroke-width="5"/><circle cx="${p[0]}" cy="${p[1]}" r="${R}" fill="none" stroke="#ffd84d" stroke-width="2.5"/>`;
+    // Label it on the ring, to the left of the line if that is on screen, else the right.
+    const spots = [-1, 1].flatMap(d => [70, 100, 50].map(w => { const t = at + d * w / Math.max(R, w); return [p[0] + R * Math.cos(t), p[1] + R * Math.sin(t)]; })), l = spots.find(z => z[0] > 34 && z[0] < W - 34 && z[1] > 62 && z[1] < H - 70);
+    if (l) g += txt(l[0], l[1] - 8, n, { z: 14 });
+  }
   if (target) {
     const a = toScreen(v, o.p), b = toScreen(v, target), e = toScreen(v, h.c), d1 = L.dist(o.p, target), d2 = L.dist(target, h.c);
     g += `<path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#fff" stroke-width="4"/><path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#c2410c" stroke-width="2"/>`;
@@ -178,21 +187,21 @@ function panel(h, o, clubs, pl, club, target) {
     if (U.target) { const d = L.dist(o.p, U.target), n = L.nearest(clubs, d); s += d > clubs[0].yds + 15 ? `<p>That spot is ${Math.round(d)}, past your longest club (${clubs[0].yds}).</p>` : `<p><b>${esc(n.name)}</b> goes about ${n.yds}. That spot is ${Math.round(d)}.</p>`; }
     else if (U.club) s += `<p><b>${esc(club.name)}</b> leaves about ${Math.max(0, Math.round(o.back - club.yds))}.</p>`;
     else if (pl.length) s += `<p>${pl.map((x, i) => `<b>${i + 1}. ${esc(x.club.name)}</b> ${x.club.yds}${x.club.from === 'guess' ? '*' : ''}. ${esc(x.why)}`).join('<br>')}${pl.some(x => x.club.from === 'guess') ? '<br><span class="muted">* estimated distance</span>' : ''}</p>`;
-    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${club && c.id === club.id && !U.target ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
+    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${c.id === U.ring || (club && c.id === club.id && !U.target && !U.ring) ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
   }
   if (S.round && shotsOf(S.round, h).length) s += loggedRow(S.round, h);
   if (hz.length) s += `<p class="muted" style="margin:0 0 8px">${hz.map(z => `${esc(z.name)} <b>${z.reach === z.clear ? z.reach : z.reach + '–' + z.clear}</b>`).join(' &nbsp; ')}</p>`;
   P.innerHTML = s;
-  if ($('.clubs')) { $('.clubs').scrollLeft = sc; $('.clubs').onclick = e => { const b = e.target.closest('button'); if (!b) return; U.club = U.club === b.dataset.c ? null : b.dataset.c; U.target = null; drawPlay(); }; }
+  if ($('.clubs')) { $('.clubs').scrollLeft = sc; $('.clubs').onclick = e => { const b = e.target.closest('button'); if (!b) return; U.club = U.ring = U.ring === b.dataset.c ? null : b.dataset.c; U.target = null; drawPlay(); }; }
   if ($('#toBag')) $('#toBag').onclick = () => { U.tab = 'bag'; render(); };
   $('#gps').textContent = U.gpsOn ? 'GPS on' : 'Use GPS'; $('#gps').className = U.gpsOn ? 'on' : '';
   $('#shot').hidden = !(U.gpsOn && clubs.length) || (!!S.round && !U.start); $('#shot').textContent = U.start ? 'I’m at my ball' : 'Measure a shot'; $('#shot').className = U.start ? 'main' : '';
   $('#shot').onclick = () => measure(club);
   // The club on the button: the one you picked, the one that fits your target, or the next one in the plan.
-  const n = shotsOf(S.round, h).length, next = U.club ? club : U.target ? L.nearest(clubs, L.dist(o.p, U.target)) : ((!o.gps && pl[Math.min(n, pl.length - 1)]) || pl[0] || {}).club;
+  const n = shotsOf(S.round, h).length, next = U.club ? club : clubs.find(x => x.id === U.ring) || ( U.target ? L.nearest(clubs, L.dist(o.p, U.target)) : ((!o.gps && pl[Math.min(n, pl.length - 1)]) || pl[0] || {}).club);
   $('#log').hidden = !(S.round && next);
   if (next) { $('#log').textContent = `Hit ${next.tag}`; $('#log').setAttribute('aria-label', `Log ${next.name}`); }
-  $('#log').onclick = () => { logShot(S.round, h, next.id, o.gps && U.gps.acc <= 15 ? U.gps.p : null); U.club = null; U.target = null; toast(`Shot ${n + 1}: ${next.name}`); drawPlay(); };
+  $('#log').onclick = () => { logShot(S.round, h, next.id, o.gps && U.gps.acc <= 15 ? U.gps.p : null); U.club = null; U.ring = null; U.target = null; toast(`Shot ${n + 1}: ${next.name}`); drawPlay(); };
   const un = $('#panel .undo'); if (un) un.onclick = () => { undoShot(S.round, h); drawPlay(); };
 }
 /* clubs used, always optional */
@@ -368,7 +377,7 @@ function entry() {
     <div class="opt">${COURSE.holes.map(q => `<button data-h="${q.n}" style="flex:0 0 14%;min-width:0;padding:2px 0;line-height:1.15" class="${q.n === h.n ? 'on' : ''}"><small style="color:var(--soft);font-weight:500">${q.n}</small><br>${(rd.holes[q.n] || {}).score || '·'}</button>`).join('')}</div>
     <h2>Tees played</h2><div class="opt">${L.TEES.map(q => `<button data-tee="${q}" class="${q === rd.tee ? 'on' : ''}">${teeDot(q)}${q}</button>`).join('')}</div>
     <div class="row" style="margin-top:20px"><button id="del">Delete round</button><button class="main" id="done">${old ? 'Done' : 'Finish round'}</button></div></div>`;
-  const mv = n => { U.hole = (n + 17) % 18 + 1; U.v = null; U.target = null; U.club = null; if (S.round) { S.round.at = U.hole; save(); } render(); };
+  const mv = n => { U.hole = (n + 17) % 18 + 1; U.v = null; U.target = null; U.club = null; U.ring = null; if (S.round) { S.round.at = U.hole; save(); } render(); };
   $('#p').onclick = () => mv(U.hole - 1); $('#n').onclick = () => mv(U.hole + 1);
   view.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d, m = +b.dataset.m; set(k, s[k] == null ? +b.dataset.f + (k === 'pen' && d > 0 ? 1 : 0) : Math.max(m, s[k] + d)); });
   view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => set('tee', s.tee === b.dataset.t ? null : b.dataset.t));
