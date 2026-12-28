@@ -390,7 +390,7 @@ function more() {
     <h2>Course booklet</h2><p class="muted">A PDF of all 18 holes with your tees, club plans, notes and green arrows. It saves to your phone’s Downloads folder.</p><div class="row"><button id="pdf">Save PDF</button><button id="fold">Save PDF to fold</button></div>
     <h2>Backup</h2><p class="muted">Your bag, scores, notes and green arrows are stored on this phone only.</p><div class="row"><button id="exp">Save a backup</button><button id="imp">Restore</button></div>
     <h2>GPS check</h2><p class="muted">If GPS and the map disagree, turn on GPS, stand on the middle of the current hole’s green (hole ${U.hole}) and tap below.</p><div class="row"><button id="cal">I’m on the middle of green ${U.hole}</button><button id="uncal">Undo</button></div>
-    <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'}</p><div class="row"><button id="upd">Check for an update</button></div>
+    <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'} Updates install from here and leave no APK file behind.</p><div class="row"><button id="upd">Check for an update</button></div>
     <h2>About the numbers</h2><p class="muted">Yardages are from the club’s printed book. Hazards and greens were measured from satellite images, so allow about 5 yards, plus GPS error. Suggested clubs are a starting point: they do not know the wind, your lie or the pin. Green slopes are only what you draw.</p></div>`;
   $('#tee').onchange = e => { setTee(e.target.value); render(); };
   $('#p6').onchange = e => { S.par6 = e.target.checked; U.v = null; save(); render(); };
@@ -440,13 +440,13 @@ window.onImport = t => {
   if (!confirm('Replace everything on this phone with the backup?')) return;
   S = tidy(d); save(); U.v = null; render(); toast('Backup restored');
 };
+window.onUpdateFailed = () => { if (confirm('The update did not install. Download it in your browser instead?')) Droid.open(`https://github.com/${REPO}/releases/latest/download/nursery.apk`); };
 async function checkUpdate(loud) {
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (!r.ok) throw 0;
     const j = await r.json(), n = +String(j.tag_name).replace(/\D/g, ''), have = Droid ? Droid.version() : 0;
-    const url = `https://github.com/${REPO}/releases/latest/download/nursery.apk`;
-    if (n > have && Droid) { if (loud ? confirm(`Version ${n} is ready. Download it now?`) : false) Droid.open(url); else if (!loud) toast(`Version ${n} is ready. See More, Updates`); }
+    if (n > have && Droid) { if (loud ? confirm(`Version ${n} is ready. Install it now?`) : false) Droid.update(); else if (!loud) toast(`Version ${n} is ready. See More, Updates`); }
     else if (loud) toast('You have the latest version');
   } catch (e) { if (loud) toast('Could not check. Are you online?'); }
 }

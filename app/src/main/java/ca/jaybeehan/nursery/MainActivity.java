@@ -4,10 +4,14 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -17,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -32,19 +37,39 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.json.JSONObject;
 
 /** A thin shell: the app itself is the web page in assets. This adds storage, GPS and files. */
 public class MainActivity extends Activity implements LocationListener {
-    private static final int ASK_GPS = 1, SAVE_FILE = 2, OPEN_FILE = 3, SAVE_PDF = 4;
+    private static final int ASK_GPS = 1, SAVE_FILE = 2, OPEN_FILE = 3, SAVE_PDF = 4, ALLOW_INSTALL = 5;
+    private static final String APK = "https://github.com/jaybeehan/Nursery/releases/latest/download/nursery.apk";
+    private static final String INSTALL_STATUS = "ca.jaybeehan.nursery.INSTALL_STATUS";
     private WebView web;
     private LocationManager gps;
     private boolean wantGps, resumed;
     private String pendingExport;
     private byte[] pendingPdf;
     private Uri lastPdf;
+    private volatile boolean updating;
+    private Intent confirmInstall;
+    private final BroadcastReceiver installStatus = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                confirmInstall = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (resumed) askToInstall();
+                return;
+            }
+            updating = false;
+            if (status == PackageInstaller.STATUS_FAILURE_ABORTED) js("toast('Update cancelled')");
+            else if (status != PackageInstaller.STATUS_SUCCESS) js("onUpdateFailed()");
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -73,6 +98,9 @@ public class MainActivity extends Activity implements LocationListener {
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
+        IntentFilter f = new IntentFilter(INSTALL_STATUS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(installStatus, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installStatus, f);
         web.loadUrl("file:///android_asset/index.html");
     }
 
@@ -91,6 +119,65 @@ public class MainActivity extends Activity implements LocationListener {
         super.onResume();
         resumed = true;
         if (wantGps) startGps();
+        if (confirmInstall != null) askToInstall();
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(installStatus);
+        super.onDestroy();
+    }
+
+    private void askToInstall() {
+        Intent i = confirmInstall;
+        confirmInstall = null;
+        startActivity(i);
+    }
+
+    /** Streams the new version straight into Android's installer, so no APK file is left on the phone. */
+    private void update() {
+        if (updating) return;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
+            return;
+        }
+        updating = true;
+        js("toast('Downloading the update')");
+        new Thread(() -> {
+            PackageInstaller pi = getPackageManager().getPackageInstaller();
+            int id = -1;
+            try {
+                for (PackageInstaller.SessionInfo old : pi.getMySessions()) pi.abandonSession(old.getSessionId());
+                PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                p.setAppPackageName(getPackageName());
+                id = pi.createSession(p);
+                HttpURLConnection c = (HttpURLConnection) new URL(APK).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                try (PackageInstaller.Session s = pi.openSession(id)) {
+                    if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+                    long size = c.getContentLengthLong(), got = 0;
+                    try (InputStream in = c.getInputStream(); OutputStream out = s.openWrite("nursery", 0, size)) {
+                        byte[] b = new byte[65536];
+                        for (int n; (n = in.read(b)) > 0; got += n) out.write(b, 0, n);
+                        s.fsync(out);
+                    }
+                    if (size > 0 && got != size) throw new IOException("Download cut short");
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+                    s.commit(PendingIntent.getBroadcast(this, id, new Intent(INSTALL_STATUS).setPackage(getPackageName()), flags).getIntentSender());
+                } finally {
+                    c.disconnect();
+                }
+            } catch (IOException | RuntimeException e) {
+                try {
+                    if (id >= 0) pi.abandonSession(id);
+                } catch (RuntimeException ignored) {
+                    // Already gone.
+                }
+                updating = false;
+                js("onUpdateFailed()");
+            }
+        }).start();
     }
 
     @Override
@@ -148,6 +235,11 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        if (code == ALLOW_INSTALL) {
+            if (getPackageManager().canRequestPackageInstalls()) update();
+            else js("toast('Nursery needs that permission to update itself')");
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         try {
@@ -224,6 +316,11 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface
         public int version() {
             return BuildConfig.VERSION_CODE;
+        }
+
+        @JavascriptInterface
+        public void update() {
+            runOnUiThread(MainActivity.this::update);
         }
 
         @JavascriptInterface
