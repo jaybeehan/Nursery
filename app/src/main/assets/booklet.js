@@ -46,7 +46,7 @@ class Pen {
 const ringsOf = d => (d.match(/M[^MZ]+/g) || []).map(m => { const n = m.match(/-?\d+(\.\d+)?/g).map(Number), r = []; for (let i = 0; i + 1 < n.length; i += 2) r.push([n[i], n[i + 1]]); return r; });
 
 function drawHole(p, h, x0, y0, W, H, pl) {
-  const v = fitView(h, W, H), T = q => { const s = toScreen(v, q); return [s[0] + x0, s[1] + y0]; }, R = d => ringsOf(d).map(r => r.map(T)), a = h.art, gr = [h.green.map(T)];
+  const v = fitView(h, W, H, true), T = q => { const s = toScreen(v, q); return [s[0] + x0, s[1] + y0]; }, R = d => ringsOf(d).map(r => r.map(T)), a = h.art, gr = [h.green.map(T)];
   const tr = []; for (let i = 0; i < a.trees.length; i += 3) tr.push([...T([a.trees[i], a.trees[i + 1]]), a.trees[i + 2] * v.k]);
   const d = 3.2 * v.k, tone = (c, f, k, s) => p.dots(tr.map(t => [t[0] + s * d, t[1] + s * d, t[2] * k]), c);
   p.box(x0, y0, W, H, () => {

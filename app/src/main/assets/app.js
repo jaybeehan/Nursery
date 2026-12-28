@@ -101,9 +101,11 @@ function mapSeg() {
   bindMap($('#map')); buildMap(); drawPlay();
 }
 // The whole hole from your tee to the back of the green, played up the screen.
-function fitView(h, W, H, tee = teeOf(h)) {
+// `every` keeps all four tees in view, for the printed booklet.
+function fitView(h, W, H, every) {
+  const tee = every ? h.tees.reduce((a, b) => b[1] > a[1] ? b : a) : teeOf(h);
   const r = h.route, g = h.c, t = tee.slice(2), a = -Math.PI / 2 - Math.atan2(g[1] - t[1], g[0] - t[0]), c = Math.cos(a), s = Math.sin(a);
-  const q = r.filter(p => L.progress(h, p).back < tee[1]).concat([t]).map(p => [c * p[0] - s * p[1], s * p[0] + c * p[1]]);
+  const q = r.filter(p => L.progress(h, p).back < tee[1]).concat(every ? h.tees.map(x => x.slice(2)) : [t]).map(p => [c * p[0] - s * p[1], s * p[0] + c * p[1]]);
   const x = q.map(p => p[0]), y = q.map(p => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), pad = (h.depth / 2 + 7) / COURSE.yd;
   const k = Math.min((H - 30) / (y1 - y0 + pad), W / (x1 - x0 + 62 / COURSE.yd));
   return { a, k, x: W / 2 - k * (x0 + x1) / 2, y: (H - k * (y1 - y0 + pad)) / 2 - 4 + pad * k - k * y0 };
