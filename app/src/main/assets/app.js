@@ -137,6 +137,8 @@ function marks(h, v, from) {
   return g;
 }
 const txt = (x, y, s, o = {}) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${o.a || 'middle'}" font-size="${o.z || 13}" font-weight="700" fill="${o.f || '#14231b'}" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`;
+// The club in play: the one you picked, else the one that fits your target, else the suggestion.
+const inPlay = (clubs, o, club) => clubs.find(x => x.id === U.ring) || (U.target ? L.nearest(clubs, L.dist(o.p, U.target)) : club);
 function drawPlay() {
   const m = $('#map'); if (!m) return;
   const h = holeOf(U.hole), o = origin(h);
@@ -157,8 +159,8 @@ function drawPlay() {
   let g = marks(h, v, o.back);
   let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : `From the ${S.tee} tee`;
   U.spot = target ? toScreen(v, target) : null;
-  // Everywhere the picked club reaches from you. It stays while you move the target, so you can aim along it.
-  const ring = U.ring && clubs.find(x => x.id === U.ring);
+  // Everywhere the club in play reaches from you. A picked club stays while you move the target, so you can aim along it.
+  const ring = inPlay(clubs, o, club);
   if (ring) {
     const p = toScreen(v, o.p), q = toScreen(v, target || h.c), R = ring.yds / COURSE.yd * v.k, at = Math.atan2(q[1] - p[1], q[0] - p[0]), n = `${ring.tag} ${ring.yds}`;
     g += `<circle id="ring" cx="${p[0]}" cy="${p[1]}" r="${R}" fill="#fff" fill-opacity=".1" stroke="#14231b" stroke-opacity=".55" stroke-width="5"/><circle cx="${p[0]}" cy="${p[1]}" r="${R}" fill="none" stroke="#ffd84d" stroke-width="2.5"/>`;
@@ -187,7 +189,7 @@ function panel(h, o, clubs, pl, club, target) {
     if (U.target) { const d = L.dist(o.p, U.target), n = L.nearest(clubs, d); s += d > clubs[0].yds + 15 ? `<p>That spot is ${Math.round(d)}, past your longest club (${clubs[0].yds}).</p>` : `<p><b>${esc(n.name)}</b> goes about ${n.yds}. That spot is ${Math.round(d)}.</p>`; }
     else if (U.club) s += `<p><b>${esc(club.name)}</b> leaves about ${Math.max(0, Math.round(o.back - club.yds))}.</p>`;
     else if (pl.length) s += `<p>${pl.map((x, i) => `<b>${i + 1}. ${esc(x.club.name)}</b> ${x.club.yds}${x.club.from === 'guess' ? '*' : ''}. ${esc(x.why)}`).join('<br>')}${pl.some(x => x.club.from === 'guess') ? '<br><span class="muted">* estimated distance</span>' : ''}</p>`;
-    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${c.id === U.ring || (club && c.id === club.id && !U.target && !U.ring) ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
+    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${c.id === (inPlay(clubs, o, club) || {}).id ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
   }
   if (S.round && shotsOf(S.round, h).length) s += loggedRow(S.round, h);
   if (hz.length) s += `<p class="muted" style="margin:0 0 8px">${hz.map(z => `${esc(z.name)} <b>${z.reach === z.clear ? z.reach : z.reach + '–' + z.clear}</b>`).join(' &nbsp; ')}</p>`;
