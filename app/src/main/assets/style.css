@@ -77,3 +77,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .logged button{min-height:40px}
 #log{position:absolute;left:8px;bottom:8px;min-width:88px;min-height:52px}
 #log[hidden]{display:none}
+.left{font-size:15px}
+.left span{color:var(--soft)}
+.left b{margin-left:8px}

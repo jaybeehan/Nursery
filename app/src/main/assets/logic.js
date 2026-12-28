@@ -131,11 +131,12 @@
         if (!best || cost < best.cost) best = { c, land, cost };
       }
       if (!best) { const c = usable[usable.length - 1]; best = { c, land: Math.max(0, left - c.yds) }; }
+      const leaves = Math.round(dist(along(h, best.land), h.c)); // Straight at the green, as the map shows it.
       const next = cross.filter(w => w[1] < left).sort((a, b) => b[1] - a[1])[0];
-      let why = 'Leaves ' + Math.round(best.land) + '.';
-      if (next && best.land >= next[1]) why = 'Short of the water, leaves ' + Math.round(best.land) + '.';
-      else if (next && best.land < next[0]) why = 'Carries the water, leaves ' + Math.round(best.land) + '.';
-      else if (tee && h.corner && best.land < h.corner + 40) why = 'To the corner, leaves ' + Math.round(best.land) + '.';
+      let why = 'Leaves ' + leaves + '.';
+      if (next && best.land >= next[1]) why = 'Short of the water, leaves ' + leaves + '.';
+      else if (next && best.land < next[0]) why = 'Carries the water, leaves ' + leaves + '.';
+      else if (tee && h.corner && best.land < h.corner + 40) why = 'To the corner, leaves ' + leaves + '.';
       shots.push({ club: best.c, from: left, left: best.land, why });
       left = best.land; tee = false;
     }
