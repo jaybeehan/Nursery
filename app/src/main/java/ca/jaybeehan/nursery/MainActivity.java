@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,10 +13,12 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.print.PrintAttributes;
-import android.print.PrintManager;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.AtomicFile;
+import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -35,12 +38,13 @@ import org.json.JSONObject;
 
 /** A thin shell: the app itself is the web page in assets. This adds storage, GPS and files. */
 public class MainActivity extends Activity implements LocationListener {
-    private static final int ASK_GPS = 1, SAVE_FILE = 2, OPEN_FILE = 3;
+    private static final int ASK_GPS = 1, SAVE_FILE = 2, OPEN_FILE = 3, SAVE_PDF = 4;
     private WebView web;
     private LocationManager gps;
     private boolean wantGps, resumed;
     private String pendingExport;
-    private WebView printer; // Kept until the next print, or Android may drop the page mid-way.
+    private byte[] pendingPdf;
+    private Uri lastPdf;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -152,6 +156,12 @@ public class MainActivity extends Activity implements LocationListener {
                     o.write(pendingExport.getBytes(StandardCharsets.UTF_8));
                 }
                 js("toast('Backup saved')");
+            } else if (code == SAVE_PDF && pendingPdf != null) {
+                try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+                    o.write(pendingPdf);
+                }
+                pendingPdf = null;
+                js("toast('Booklet saved')");
             } else if (code == OPEN_FILE) {
                 try (InputStream i = getContentResolver().openInputStream(uri)) {
                     js("onImport(" + JSONObject.quote(readAll(i)) + ")");
@@ -234,26 +244,39 @@ public class MainActivity extends Activity implements LocationListener {
             startSafely(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OPEN_FILE);
         }
 
-        /** Hands the booklet to Android's print screen, where Save as PDF is the usual choice. */
+        /** Puts a finished PDF in Downloads. Before Android 10 that needs the system's save screen. */
         @JavascriptInterface
-        public void print(String html, String name) {
-            runOnUiThread(() -> {
-                printer = new WebView(MainActivity.this);
-                printer.setWebViewClient(new WebViewClient() {
-                    private boolean done;
+        public void savePdf(String base64, String name) {
+            byte[] pdf = Base64.decode(base64, Base64.DEFAULT);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                pendingPdf = pdf;
+                startSafely(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/pdf").putExtra(Intent.EXTRA_TITLE, name), SAVE_PDF);
+                return;
+            }
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = null;
+            try {
+                uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                try (OutputStream o = getContentResolver().openOutputStream(uri)) {
+                    o.write(pdf);
+                }
+                lastPdf = uri;
+                js("onPdfSaved(" + JSONObject.quote(name) + ")");
+            } catch (IOException | RuntimeException e) {
+                if (uri != null) getContentResolver().delete(uri, null, null);
+                js("toast('Could not save the PDF')");
+            }
+        }
 
-                    @Override
-                    public void onPageFinished(WebView v, String url) {
-                        if (done) return;
-                        done = true;
-                        PrintAttributes page = new PrintAttributes.Builder()
-                                .setMediaSize(PrintAttributes.MediaSize.NA_LETTER.asLandscape())
-                                .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
-                        ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(name, v.createPrintDocumentAdapter(name), page);
-                    }
-                });
-                printer.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-            });
+        @JavascriptInterface
+        public void openPdf() {
+            if (lastPdf == null) return;
+            startSafely(new Intent(Intent.ACTION_VIEW).setDataAndType(lastPdf, "application/pdf")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), 0);
         }
 
         private void startSafely(Intent i, int code) {

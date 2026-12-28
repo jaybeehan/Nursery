@@ -154,12 +154,14 @@ function drawPlay() {
   $('#world').setAttribute('transform', `matrix(${c} ${s} ${-s} ${c} ${v.x} ${v.y})`);
   let g = marks(h, v, o.back);
   let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : `From the ${S.tee} tee`;
+  U.spot = target ? toScreen(v, target) : null;
   if (target) {
     const a = toScreen(v, o.p), b = toScreen(v, target), e = toScreen(v, h.c), d1 = L.dist(o.p, target), d2 = L.dist(target, h.c);
     g += `<path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#fff" stroke-width="4"/><path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#c2410c" stroke-width="2"/>`;
     if (club && !U.target) { const r = Math.max(9, club.yds * 0.07 / COURSE.yd * v.k); g += `<circle cx="${b[0]}" cy="${b[1]}" r="${r}" fill="#c2410c" fill-opacity=".18" stroke="#c2410c" stroke-dasharray="4 3"/>`; }
-    g += `<circle cx="${b[0]}" cy="${b[1]}" r="8" fill="none" stroke="#c2410c" stroke-width="3"/>`;
-    const lab = (p, q, n) => { const L2 = Math.hypot(q[0] - p[0], q[1] - p[1]); return L2 > 40 ? txt((p[0] + q[0]) / 2 - 24, (p[1] + q[1]) / 2 + 5, Math.round(n), { z: 18, f: '#9a3412' }) : ''; };
+    g += `<circle cx="${b[0]}" cy="${b[1]}" r="10" fill="#fff" fill-opacity=".35" stroke="#c2410c" stroke-width="3.5"/>`;
+    // Keep each number on screen, and out from under the box at the top left.
+    const lab = (p, q, n) => { const L2 = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L2 < 40) return ''; const x = (p[0] + q[0]) / 2 - 24; let y = (p[1] + q[1]) / 2 + 5; if (y < 70 && y > -L2 / 2) y = 70; return txt(x, y, Math.round(n), { z: 18, f: '#9a3412' }); };
     g += lab(a, b, d1) + (d2 > 3 ? lab(b, e, d2) : '');
     if (U.target) chip = `${Math.round(d1)} to there, ${Math.round(d2)} left`;
   }
@@ -197,11 +199,16 @@ function measure(club) {
   drawPlay();
 }
 /* tap to measure, drag to move, pinch to zoom */
-const drag = new Map(); let moved = 0, pinch = null;
+const drag = new Map(); let moved = 0, pinch = null, held = null; // held: the target circle is under this finger, offset from its middle
 function bindMap(m) {
   drag.clear();
   const at = e => { const r = m.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  m.onpointerdown = e => { if (e.target.closest('button')) return; m.setPointerCapture(e.pointerId); drag.set(e.pointerId, at(e)); if (drag.size === 1) moved = 0; pinch = null; };
+  m.onpointerdown = e => { if (e.target.closest('button')) return; m.setPointerCapture(e.pointerId); drag.set(e.pointerId, at(e)); pinch = null; held = null;
+    if (drag.size !== 1) return;
+    moved = 0;
+    const p = at(e), c = U.spot;
+    if (c && U.v && Math.hypot(p[0] - c[0], p[1] - c[1]) < 34) held = [c[0] - p[0], c[1] - p[1]];
+  };
   m.onpointermove = e => {
     if (!drag.has(e.pointerId) || !U.v) return;
     const old = drag.get(e.pointerId), now = at(e), v = U.v;
@@ -209,6 +216,7 @@ function bindMap(m) {
     if (drag.size === 1) {
       moved += Math.hypot(now[0] - old[0], now[1] - old[1]);
       if (moved < 8) return;
+      if (held) { v.auto = false; U.target = fromScreen(v, [now[0] + held[0], now[1] + held[1]]); U.club = null; return requestDraw(); }
       v.auto = false; v.x += now[0] - old[0]; v.y += now[1] - old[1];
     } else {
       moved = 99; v.auto = false;
@@ -223,8 +231,8 @@ function bindMap(m) {
   };
   m.onpointerup = m.onpointercancel = e => {
     if (!drag.has(e.pointerId)) return;
-    const p = at(e); drag.delete(e.pointerId); pinch = null;
-    if (e.type === 'pointerup' && !drag.size && moved < 8 && U.v) { U.target = fromScreen(U.v, p); U.club = null; drawPlay(); }
+    const p = at(e); drag.delete(e.pointerId); pinch = null; const was = held; held = null;
+    if (e.type === 'pointerup' && !drag.size && moved < 8 && U.v && !was) { U.v.auto = false; U.target = fromScreen(U.v, p); U.club = null; drawPlay(); }
   };
 }
 let queued = false;
@@ -282,14 +290,15 @@ const over = n => n === 0 ? 'E' : (n > 0 ? '+' : '−') + Math.abs(n);
 const total = rd => Object.values(rd.holes).reduce((a, s) => s.score ? { s: a.s + s.score, p: a.p + s.par, n: a.n + 1 } : a, { s: 0, p: 0, n: 0 });
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function addScore() {
-  const rt = COURSE.rating[S.tee];
-  view.innerHTML = `<div class="page"><h1>Add a score</h1><p class="muted">For 18-hole rounds from before the app, or at another course. The rating and slope are on that course’s scorecard. They start as the Nursery’s ${S.tee} tees.</p>
-    <div class="set"><label for="a-date">Date</label><input type="date" id="a-date" value="${today()}" max="${today()}"></div>
-    <div class="set"><label for="a-name">Course</label><input type="text" id="a-name" maxlength="40" value="Nursery"></div>
-    <div class="set"><label for="a-score">Total score</label><input type="number" inputmode="numeric" id="a-score"></div>
+  const i = U.addScore.i, old = S.other[i], rt = old ? [old.rating, old.slope] : COURSE.rating[S.tee];
+  view.innerHTML = `<div class="page"><h1>${old ? 'Change this score' : 'Add a score'}</h1><p class="muted">For 18-hole rounds from before the app, or at another course. The rating and slope are on that course’s scorecard. They start as the Nursery’s ${S.tee} tees.</p>
+    <div class="set"><label for="a-date">Date</label><input type="date" id="a-date" value="${old ? esc(old.date) : today()}" max="${today()}"></div>
+    <div class="set"><label for="a-name">Course</label><input type="text" id="a-name" maxlength="40" value="${old ? esc(old.name) : 'Nursery'}"></div>
+    <div class="set"><label for="a-score">Total score</label><input type="number" inputmode="numeric" id="a-score" value="${old ? old.score : ''}"></div>
     <div class="set"><label for="a-rating">Rating</label><input type="number" inputmode="decimal" step="0.1" id="a-rating" value="${rt[0].toFixed(1)}"></div>
     <div class="set"><label for="a-slope">Slope</label><input type="number" inputmode="numeric" id="a-slope" value="${rt[1]}"></div>
-    <div class="row" style="margin-top:16px"><button id="a-no">Cancel</button><button class="main" id="a-ok">Save</button></div></div>`;
+    <div class="row" style="margin-top:16px"><button id="a-no">Cancel</button>${old ? '<button id="a-del">Delete</button>' : ''}<button class="main" id="a-ok">Save</button></div></div>`;
+  if (old) $('#a-del').onclick = () => { if (confirm('Delete this score?')) { S.other.splice(i, 1); U.addScore = false; save(); render(); } };
   $('#a-no').onclick = () => { U.addScore = false; render(); };
   $('#a-ok').onclick = () => {
     const e = { date: $('#a-date').value, name: $('#a-name').value.trim(), score: Math.round(+$('#a-score').value), rating: +$('#a-rating').value, slope: Math.round(+$('#a-slope').value) };
@@ -297,26 +306,28 @@ function addScore() {
     if (!(e.score >= 55 && e.score <= 200)) return toast('Enter your 18-hole total');
     if (!(e.rating >= 50 && e.rating <= 85)) return toast('A rating is a number like 70.8');
     if (!(e.slope >= 55 && e.slope <= 155)) return toast('A slope is from 55 to 155');
-    S.other.push(e); U.addScore = false; save(); render(); toast('Score added');
+    if (old) S.other[i] = e; else S.other.push(e); U.addScore = false; save(); render(); toast(old ? 'Score changed' : 'Score added');
   };
 }
 function card() {
   if (S.round || U.editRound != null) return entry();
   if (U.addScore) return addScore();
   const st = L.stats(S.rounds, holeOf), t = st.t, hc = L.handicap(S.rounds, S.other);
+  const log = S.rounds.map((r, i) => { const x = total(r); return { k: 'r', i, date: r.date, score: x.s, what: `${TEE_COLOUR[r.tee] ? teeDot(r.tee) + r.tee : 'Nursery'}, ${over(x.s - x.p)}${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}` }; })
+    .concat(S.other.map((r, i) => ({ k: 'o', i, date: r.date, score: r.score, what: `${esc(r.name || 'Added score')}, rating ${r.rating}, slope ${r.slope}` }))).sort((a, b) => a.date < b.date ? 1 : -1);
   const strokes = hc.index == null ? null : L.courseHandicap(hc.index, S.tee), sign = n => n < 0 ? '+' + -n : String(n);
   view.innerHTML = `<div class="page"><h1>Scores</h1><div class="row"><button class="main" id="new">Start a round from ${S.tee}</button></div>
     <h2>My handicap</h2>
     ${hc.index == null ? `<p>${3 - hc.count === 1 ? 'One more round' : `${3 - hc.count} rounds`} of 18 holes to go. You can add past scores from any course.</p>` : `<div class="hcp"><div><b>${sign(hc.index.toFixed(1))}</b>Index</div><div><b>${sign(strokes)}</b>Strokes here from ${S.tee}</div></div><p class="muted">Best ${hc.used} of your last ${Math.min(20, hc.count)} rounds. Unofficial: Golf Canada keeps the official one.</p>`}
-    <div class="row"><button id="addS">Add a score from any course</button></div>
-    ${S.other.length ? S.other.map((r, i) => ({ r, i })).sort((a, b) => a.r.date < b.r.date ? 1 : -1).map(({ r, i }) => `<div class="club"><span class="name">${esc(r.date)}${r.name ? ', ' + esc(r.name) : ''}</span><span class="est">${r.score} (${r.rating} / ${r.slope})</span><button class="x" data-o="${i}" aria-label="Delete this score">×</button></div>`).join('') : ''}
+    <div class="row"><button id="addS">Add a score</button><button id="impS">Import scores</button></div>
     ${hc.skipped ? `<p class="muted" style="margin-top:8px">${hc.skipped} round${hc.skipped > 1 ? 's are' : ' is'} not counted: a round needs all 18 holes, and Red is left out because the club’s book does not say whose rating it lists.</p>` : ''}
     ${S.rounds.length ? `<h2>Where the shots go</h2><table><thead><tr><th>Hole</th><th>Rounds</th><th>Average</th></tr></thead><tbody>${st.holes.slice(0, 5).map(b => `<tr><td>Hole ${b.n}</td><td>${b.plays}</td><td><b>${b.avg > 0 ? '+' : ''}${b.avg.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>
     <p class="muted" style="margin-top:10px">${t.fwN ? `Fairways ${Math.round(100 * t.fw / t.fwN)}%, missed left ${t.l}, right ${t.r}. ` : ''}${t.puttN ? `${(t.putts / t.puttN).toFixed(2)} putts a hole. ` : ''}${t.pen} ${t.pen === 1 ? 'penalty' : 'penalties'}.</p>
-    <h2>Rounds</h2>${S.rounds.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const x = total(r); return `<button data-r="${i}" style="width:100%;display:flex;justify-content:space-between;margin-bottom:6px;align-items:center"><span>${TEE_COLOUR[r.tee] ? teeDot(r.tee) + r.tee + ' &nbsp;' : ''}${esc(r.date)}</span><span>${x.s} (${over(x.s - x.p)})${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}</span></button>`; }).join('')}`
-    : '<p class="muted" style="margin-top:14px">After a few rounds, this page shows which holes cost you the most.</p>'}</div>`;
-  $('#addS').onclick = () => { U.addScore = true; render(); view.scrollTop = 0; };
-  view.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { if (confirm('Delete this score?')) { S.other.splice(+b.dataset.o, 1); save(); render(); } });
+    ` : ''}
+    <h2>My rounds</h2>${log.length ? log.map(x => `<button class="past" data-${x.k}="${x.i}"><span>${esc(x.date)}<small>${x.what}</small></span><b>${x.score}</b></button>`).join('') + '<p class="muted">Tap a round to see it or change it.</p>' : '<p class="muted">None yet. Rounds you finish and scores you add are listed here.</p>'}</div>`;
+  $('#impS').onclick = pickFile;
+  $('#addS').onclick = () => { U.addScore = { i: -1 }; render(); view.scrollTop = 0; };
+  view.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { U.addScore = { i: +b.dataset.o }; render(); view.scrollTop = 0; });
   $('#new').onclick = () => { S.round = { date: today(), tee: S.tee, at: U.hole, holes: {} }; save(); render(); };
   view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { U.editRound = +b.dataset.r; render(); });
 }
@@ -371,7 +382,7 @@ function more() {
     <div class="set"><label for="p6">Play 11 as the par 6</label><input type="checkbox" id="p6" ${S.par6 ? 'checked' : ''}></div>
     <div class="set"><label for="aw">Keep the screen on</label><input type="checkbox" id="aw" ${S.awake ? 'checked' : ''}></div>
     <p class="muted" style="margin-top:12px">Silver is the club’s second white tee. On holes where the club’s book lists one white, Silver uses it. Silver’s rating is the men’s.</p>
-    <h2>Course booklet</h2><p class="muted">A PDF of all 18 holes with your tees, club plans, notes and green arrows. Pages are 5.5 by 8.5 inches, two to a letter sheet.</p><div class="row"><button id="pdf">PDF to read</button><button id="fold">PDF to fold</button></div>
+    <h2>Course booklet</h2><p class="muted">A PDF of all 18 holes with your tees, club plans, notes and green arrows. It saves to your phone’s Downloads folder.</p><div class="row"><button id="pdf">Save PDF</button><button id="fold">Save PDF to fold</button></div>
     <h2>Backup</h2><p class="muted">Your bag, scores, notes and green arrows are stored on this phone only.</p><div class="row"><button id="exp">Save a backup</button><button id="imp">Restore</button></div>
     <h2>GPS check</h2><p class="muted">If GPS and the map disagree, turn on GPS, stand on the middle of the current hole’s green (hole ${U.hole}) and tap below.</p><div class="row"><button id="cal">I’m on the middle of green ${U.hole}</button><button id="uncal">Undo</button></div>
     <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'}</p><div class="row"><button id="upd">Check for an update</button></div>
@@ -379,10 +390,18 @@ function more() {
   $('#tee').onchange = e => { setTee(e.target.value); render(); };
   $('#p6').onchange = e => { S.par6 = e.target.checked; U.v = null; save(); render(); };
   $('#aw').onchange = e => { S.awake = e.target.checked; save(); if (Droid) Droid.keepAwake(S.awake); };
-  const book = fold => { toast('Making the booklet…'); setTimeout(() => { const html = booklet(fold); if (Droid) Droid.print(html, fold ? 'Nursery booklet to fold' : 'Nursery booklet'); else { const w = open(); w.document.write(html); w.document.close(); } }, 60); };
+  const book = async fold => {
+    toast('Making the booklet…');
+    const name = fold ? 'Nursery booklet to fold.pdf' : 'Nursery booklet.pdf';
+    try {
+      const blob = await makeBooklet(fold);
+      if (!Droid) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; return a.click(); }
+      const f = new FileReader(); f.onload = () => Droid.savePdf(f.result.split(',')[1], name); f.readAsDataURL(blob);
+    } catch (e) { toast('Could not make the booklet'); }
+  };
   $('#pdf').onclick = () => book(false); $('#fold').onclick = () => book(true);
   $('#exp').onclick = () => { const t = JSON.stringify(S); if (Droid) Droid.exportData(t); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t])); a.download = 'nursery-backup.json'; a.click(); } };
-  $('#imp').onclick = () => { if (Droid) Droid.importData(); else { const i = document.createElement('input'); i.type = 'file'; i.onchange = async () => onImport(await i.files[0].text()); i.click(); } };
+  $('#imp').onclick = pickFile;
   $('#cal').onclick = () => {
     if (!U.gps) return toast('Turn on GPS on the Play tab first');
     const c = holeOf(U.hole).c, d = L.dist(U.gps.raw, c);
@@ -392,8 +411,25 @@ function more() {
   $('#uncal').onclick = () => { S.offset = [0, 0]; save(); toast('GPS shift removed'); };
   $('#upd').onclick = () => checkUpdate(true);
 }
+window.onPdfSaved = n => { if (confirm(`Saved to Downloads as “${n}”.\n\nOpen it now?`)) Droid.openPdf(); };
+// Adds rounds from a scores file to what is already here, skipping any that are already listed.
+function addRounds(list) {
+  let n = 0, same = 0;
+  for (const r of Array.isArray(list) ? list : []) {
+    const holes = {};
+    for (let i = 1; i <= 18; i++) { const v = Math.round(+(r.scores || [])[i - 1]); if (v >= 1 && v <= 20) holes[i] = { par: i === 11 && r.par6 ? 6 : COURSE.holes[i - 1].par, score: v }; }
+    if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !Object.keys(holes).length) continue;
+    const sum = total({ holes }).s;
+    if (S.rounds.some(x => x.date === r.date && total(x).s === sum) || S.other.some(x => x.date === r.date && x.score === sum)) { same++; continue; }
+    S.rounds.push({ date: r.date, tee: L.TEES.includes(r.tee) ? r.tee : 'White', at: 1, holes }); n++;
+  }
+  if (n) { S.rounds.sort((a, b) => a.date < b.date ? -1 : 1); save(); U.tab = 'card'; }
+  render(); toast(n ? `${n} round${n > 1 ? 's' : ''} added` : same ? 'Those rounds are already here' : 'No rounds found in that file');
+}
+function pickFile() { if (Droid) Droid.importData(); else { const i = document.createElement('input'); i.type = 'file'; i.onchange = async () => onImport(await i.files[0].text()); i.click(); } }
 window.onImport = t => {
   let d; try { d = JSON.parse(t); } catch (e) { return toast('That file is not a Nursery backup'); }
+  if (d && d.type === 'nursery-scores') return addRounds(d.rounds);
   if (!d || d.v !== 1 || !d.bag) return toast('That file is not a Nursery backup');
   if (!confirm('Replace everything on this phone with the backup?')) return;
   S = tidy(d); save(); U.v = null; render(); toast('Backup restored');
