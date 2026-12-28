@@ -117,9 +117,9 @@ const blobs = (t, f, dx, dy) => { let d = ''; for (let i = 0; i < t.length; i +=
 function holeArt(h, a) {
   const q = h.art, ns = 'vector-effect="non-scaling-stroke"', green = 'M' + h.green.map(p => p.join(' ')).join('L') + 'Z';
   const lit = [-(Math.cos(a) + Math.sin(a)) * 3.2, (Math.sin(a) - Math.cos(a)) * 3.2];
-  return `<path d="${q.land}" fill="#79a765" stroke="#4d7c47" stroke-width="2" ${ns}/><path d="${q.fair}" fill="#a9d088" stroke="#8fbd70" ${ns}/><path d="${q.pads}" fill="#a9d088" stroke="#5f8f52" ${ns}/>` +
+  return `<path d="${q.land}" fill="#79a765" stroke="#4d7c47" stroke-width="2" ${ns}/>${q.reed ? `<path d="${q.reed}" fill="#a9ad6c" fill-rule="evenodd"/>` : ''}<path d="${q.fair}" fill="#a9d088" stroke="#8fbd70" ${ns}/><path d="${q.pads}" fill="#a9d088" stroke="#5f8f52" ${ns}/>` +
     (q.hollow ? `<path d="${q.hollow}" fill="#a8b27a" stroke="#6f7c4c" ${ns}/>` : '') + `<path d="${q.water}" fill="#4f97c9" fill-rule="evenodd" stroke="#2f6f9e" stroke-width="1.5" ${ns}/>` +
-    (q.sand ? `<path d="${q.sand}" fill="#f0dfae" stroke="#a88d4c" ${ns}/>` : '') +
+    (q.sand ? `<path d="${q.sand}" fill="#f0dfae" stroke="#a88d4c" ${ns}/>` : '') + (q.path ? `<path d="${q.path}" fill="#d9d3c3" stroke="#8f8a78" stroke-width=".7" ${ns}/>` : '') +
     `<path d="${green}" fill="#d9efb4" stroke="#bfe08f" stroke-width="${(5 / COURSE.yd).toFixed(1)}" stroke-linejoin="round"/><path d="${green}" fill="#d9efb4" stroke="#4d7c47" stroke-width="1.5" ${ns}/>` +
     `<path d="${blobs(q.trees, 1.05, -lit[0], -lit[1])}" fill="#3f6b3d"/><path d="${blobs(q.trees, 1, 0, 0)}" fill="#2f6a3a"/><path d="${blobs(q.trees, .55, lit[0], lit[1])}" fill="#4d8d50"/>`;
 }

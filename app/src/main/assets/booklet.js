@@ -50,10 +50,11 @@ function drawHole(p, h, x0, y0, W, H, pl) {
   const tr = []; for (let i = 0; i < a.trees.length; i += 3) tr.push([...T([a.trees[i], a.trees[i + 1]]), a.trees[i + 2] * v.k]);
   const d = 3.2 * v.k, tone = (c, f, k, s) => p.dots(tr.map(t => [t[0] + s * d, t[1] + s * d, t[2] * k]), c);
   p.box(x0, y0, W, H, () => {
-    p.shape(R(a.land), '#79a765', '#4d7c47', 1.6); p.shape(R(a.fair), '#a9d088', '#8fbd70', .8); p.shape(R(a.pads), '#a9d088', '#5f8f52', .8);
+    p.shape(R(a.land), '#79a765', '#4d7c47', 1.6); if (a.reed) p.shape(R(a.reed), '#a9ad6c', null, 0, true); p.shape(R(a.fair), '#a9d088', '#8fbd70', .8); p.shape(R(a.pads), '#a9d088', '#5f8f52', .8);
     if (a.hollow) p.shape(R(a.hollow), '#a8b27a', '#6f7c4c', .8);
     p.shape(R(a.water), '#4f97c9', '#2f6f9e', 1, true);
     if (a.sand) p.shape(R(a.sand), '#f0dfae', '#a88d4c', .8);
+    if (a.path) p.shape(R(a.path), '#d9d3c3', '#8f8a78', .5);
     p.add('1 j'); p.shape(gr, '#d9efb4', '#bfe08f', 5 / COURSE.yd * v.k); p.shape(gr, '#d9efb4', '#4d7c47', 1.2);
     tone('#3f6b3d', 1, 1.05, 1); tone('#2f6a3a', 1, 1, 0); tone('#4d8d50', 1, .55, -1);
     for (const [x, y, n] of h.labels) { const q = T([x, y]); p.text(q[0], q[1] + 4, n, 12, { bold: 1, align: .5, col: '#ffffff', halo: '#1f5a85' }); }
