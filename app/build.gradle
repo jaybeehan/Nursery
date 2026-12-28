@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ca.jaybeehan.nursery'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ca.jaybeehan.nursery'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.${versionCode}"
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // One fixed key, so each new version installs over the last and keeps your data.
+    signingConfigs { fixed { storeFile file('sideload.keystore'); storePassword 'android'; keyAlias 'nursery'; keyPassword 'android' } }
+    buildTypes { release { signingConfig signingConfigs.fixed; minifyEnabled false } }
+    lint { abortOnError false }
+}
