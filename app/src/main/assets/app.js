@@ -124,12 +124,12 @@ function holeArt(h, a) {
     `<path d="${blobs(q.trees, 1.05, -lit[0], -lit[1])}" fill="#3f6b3d"/><path d="${blobs(q.trees, 1, 0, 0)}" fill="#2f6a3a"/><path d="${blobs(q.trees, .55, lit[0], lit[1])}" fill="#4d8d50"/>`;
 }
 function buildMap() { $('#map svg').innerHTML = '<g id="world"></g><g id="over"></g>'; const h = holeOf(U.hole); $('#world').innerHTML = holeArt(h, fitView(h, 400, 500).a); }
-// The 100, 150 and 200 marks and the tees, in screen positions. `skip` is the target circle.
+// The 100, 150 and 200 marks and the tees, in screen positions. `skip` is where the target and its two distances go.
 function marks(h, v, from, skip) {
   let g = '';
   if (h.par > 3) for (const d of [100, 150, 200]) {
     const p = toScreen(v, L.along(h, d)), f = { 100: '#b8281f', 150: '#fff', 200: '#2456a6' }[d];
-    if (d > from - 25 || (skip && Math.hypot(p[0] - skip[0], p[1] - skip[1]) < 30)) continue;
+    if (d > from - 25 || skip.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 30)) continue;
     g += `<path d="M${p[0].toFixed(1)} ${(p[1] - 5).toFixed(1)}l5 5-5 5-5-5Z" fill="${f}" stroke="${d === 150 ? '#14231b' : '#fff'}" stroke-width="1.2"/>` + txt(p[0] + 10, p[1] + 4, d, { a: 'start', z: 12 });
   }
   for (const t of h.tees.filter(t => t[0] !== S.tee).concat([teeOf(h)])) { const p = toScreen(v, [t[2], t[3]]), me = t[0] === S.tee; g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${me ? 7 : 3.5}" fill="${TEE_COLOUR[t[0]]}" stroke="#14231b" stroke-width="${me ? 2.2 : 1}"/>`; }
@@ -173,7 +173,8 @@ function drawPlay() {
   if (!U.v || U.v.auto) U.v = { ...fitView(h, W, H), auto: true };
   const v = U.v, c = Math.cos(v.a) * v.k, s = Math.sin(v.a) * v.k;
   $('#world').setAttribute('transform', `matrix(${c} ${s} ${-s} ${c} ${v.x} ${v.y})`);
-  let g = marks(h, v, o.back, target && toScreen(v, target));
+  const mid = (p, q) => [(p[0] + q[0]) / 2 - 24, (p[1] + q[1]) / 2], ts = target && toScreen(v, target);
+  let g = marks(h, v, o.back, ts ? [ts, mid(toScreen(v, o.p), ts), mid(ts, toScreen(v, h.c))] : []);
   let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : '';
   U.spot = target ? toScreen(v, target) : null;
   // Everywhere the club in play reaches from you. A picked club stays while you move the target, so you can aim along it.
