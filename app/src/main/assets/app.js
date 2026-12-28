@@ -95,7 +95,7 @@ function pickHole() {
   view.onclick = e => { const n = e.target.dataset.n; if (n) { view.onclick = null; go(+n); } };
 }
 function mapSeg() {
-  $('#body').innerHTML = `<div class="fcb" id="fcb"></div><div id="map"><svg aria-label="Map of the hole. Tap to measure."></svg><div class="chip" id="chip"></div><button class="fit" id="fit">Reset</button><div class="float"><button id="shot" hidden></button><button id="gps"></button></div></div><div class="panel" id="panel"></div>`;
+  $('#body').innerHTML = `<div class="fcb" id="fcb"></div><div id="map"><svg aria-label="Map of the hole. Tap to measure."></svg><div class="chip" id="chip"></div><button class="fit" id="fit">Reset</button><button id="log" class="main" hidden></button><div class="float"><button id="shot" hidden></button><button id="gps"></button></div></div><div class="panel" id="panel"></div>`;
   $('#fit').onclick = () => { U.v = null; U.target = null; U.club = null; drawPlay(); };
   $('#gps').onclick = toggleGps;
   bindMap($('#map')); buildMap(); drawPlay();
@@ -178,13 +178,32 @@ function panel(h, o, clubs, pl, club, target) {
     else if (pl.length) s += `<p>${pl.map((x, i) => `<b>${i + 1}. ${esc(x.club.name)}</b> ${x.club.yds}${x.club.from === 'guess' ? '*' : ''}. ${esc(x.why)}`).join('<br>')}${pl.some(x => x.club.from === 'guess') ? '<br><span class="muted">* estimated distance</span>' : ''}</p>`;
     s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${club && c.id === club.id && !U.target ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
   }
+  if (S.round && shotsOf(S.round, h).length) s += loggedRow(S.round, h);
   if (hz.length) s += `<p class="muted" style="margin:0 0 8px">${hz.map(z => `${esc(z.name)} <b>${z.reach === z.clear ? z.reach : z.reach + '–' + z.clear}</b>`).join(' &nbsp; ')}</p>`;
   P.innerHTML = s;
   if ($('.clubs')) { $('.clubs').scrollLeft = sc; $('.clubs').onclick = e => { const b = e.target.closest('button'); if (!b) return; U.club = U.club === b.dataset.c ? null : b.dataset.c; U.target = null; drawPlay(); }; }
   if ($('#toBag')) $('#toBag').onclick = () => { U.tab = 'bag'; render(); };
   $('#gps').textContent = U.gpsOn ? 'GPS on' : 'Use GPS'; $('#gps').className = U.gpsOn ? 'on' : '';
-  $('#shot').hidden = !(U.gpsOn && clubs.length); $('#shot').textContent = U.start ? 'I’m at my ball' : 'Measure a shot'; $('#shot').className = U.start ? 'main' : '';
+  $('#shot').hidden = !(U.gpsOn && clubs.length) || (!!S.round && !U.start); $('#shot').textContent = U.start ? 'I’m at my ball' : 'Measure a shot'; $('#shot').className = U.start ? 'main' : '';
   $('#shot').onclick = () => measure(club);
+  // The club on the button: the one you picked, the one that fits your target, or the next one in the plan.
+  const n = shotsOf(S.round, h).length, next = U.club ? club : U.target ? L.nearest(clubs, L.dist(o.p, U.target)) : ((!o.gps && pl[Math.min(n, pl.length - 1)]) || pl[0] || {}).club;
+  $('#log').hidden = !(S.round && next);
+  if (next) { $('#log').textContent = `Hit ${next.tag}`; $('#log').setAttribute('aria-label', `Log ${next.name}`); }
+  $('#log').onclick = () => { logShot(S.round, h, next.id, o.gps && U.gps.acc <= 15 ? U.gps.p : null); U.club = null; U.target = null; toast(`Shot ${n + 1}: ${next.name}`); drawPlay(); };
+  const un = $('#panel .undo'); if (un) un.onclick = () => { undoShot(S.round, h); drawPlay(); };
+}
+/* clubs used, always optional */
+const shotsOf = (rd, h) => (rd && rd.holes[h.n] && rd.holes[h.n].shots) || [];
+function logShot(rd, h, c, p) { const s = rd.holes[h.n] = { ...(rd.holes[h.n] || {}), par: h.par }; s.shots = [...(s.shots || []), p ? { c, p: p.map(x => Math.round(x * 10) / 10) } : { c }]; save(); }
+function undoShot(rd, h) { const s = rd.holes[h.n]; s.shots = s.shots.slice(0, -1); save(); }
+const tagOf = id => { const c = L.CLUBS.find(c => c[0] === id); return c ? c[3] || c[0] : id; };
+const loggedRow = (rd, h) => `<div class="logged"><span>${L.shotYards(shotsOf(rd, h), L.distances(S.bag)).map(x => `<b>${esc(tagOf(x.c))}</b>${x.yds ? ' ' + x.yds : ''}`).join(' › ')}</span><button class="undo">Undo</button></div>`;
+// At the end of a round, offers the normal-looking GPS distances to the bag in one question.
+function learn(rd) {
+  const clubs = L.distances(S.bag), got = Object.values(rd.holes).flatMap(s => L.shotYards(s.shots, clubs)).filter(x => x.full && S.bag[x.c]);
+  if (!got.length || !confirm(`GPS measured ${got.length} normal shot${got.length > 1 ? 's' : ''}:\n\n${got.map(x => `${tagOf(x.c)} ${x.yds}`).join(', ')}\n\nAdd ${got.length > 1 ? 'them' : 'it'} to your bag distances?`)) return;
+  for (const x of got) S.bag[x.c].shots = [...S.bag[x.c].shots, x.yds].slice(-40);
 }
 function measure(club) {
   if (!U.gps) return toast('Waiting for GPS');
@@ -315,7 +334,7 @@ function addScore() {
 function card() {
   if (S.round || U.editRound != null) return entry();
   if (U.addScore) return addScore();
-  const st = L.stats(S.rounds, holeOf), t = st.t, hc = L.handicap(S.rounds, S.other);
+  const st = L.stats(S.rounds, holeOf), t = st.t, hc = L.handicap(S.rounds, S.other), tc = L.teeClubs(S.rounds, holeOf);
   const log = S.rounds.map((r, i) => { const x = total(r); return { k: 'r', i, date: r.date, score: x.s, what: `${TEE_COLOUR[r.tee] ? teeDot(r.tee) + r.tee : 'Nursery'}, ${over(x.s - x.p)}${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}` }; })
     .concat(S.other.map((r, i) => ({ k: 'o', i, date: r.date, score: r.score, what: `${esc(r.name || 'Added score')}, ${r.rating ? `rating ${r.rating}, slope ${r.slope}` : `${r.par ? over(r.score - r.par) + ', ' : ''}${r.n < 18 ? r.n + ' holes, ' : ''}total only`}` }))).sort((a, b) => a.date < b.date ? 1 : -1);
   const strokes = hc.index == null ? null : L.courseHandicap(hc.index, S.tee), sign = n => n < 0 ? '+' + -n : String(n);
@@ -327,6 +346,7 @@ function card() {
     ${S.rounds.length ? `<h2>Where the shots go</h2><table><thead><tr><th>Hole</th><th>Rounds</th><th>Average</th></tr></thead><tbody>${st.holes.slice(0, 5).map(b => `<tr><td>Hole ${b.n}</td><td>${b.plays}</td><td><b>${b.avg > 0 ? '+' : ''}${b.avg.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>
     <p class="muted" style="margin-top:10px">${t.fwN ? `Fairways ${Math.round(100 * t.fw / t.fwN)}%, missed left ${t.l}, right ${t.r}. ` : ''}${t.puttN ? `${(t.putts / t.puttN).toFixed(2)} putts a hole. ` : ''}${t.pen ? `${t.pen} ${t.pen === 1 ? 'penalty' : 'penalties'}.` : ''}</p>
     ` : ''}
+    ${tc.length ? `<h2>Off the tee</h2><p class="muted">Par 4s and 5s, on holes where you logged the club.</p><table><thead><tr><th>Club</th><th>Holes</th><th>Average</th></tr></thead><tbody>${tc.map(b => `<tr><td>${esc(L.clubName(b.c))}</td><td>${b.plays}</td><td><b>${b.avg > 0 ? '+' : ''}${b.avg.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>` : ''}
     <h2>My rounds</h2>${log.length ? log.map(x => `<button class="past" data-${x.k}="${x.i}"><span>${esc(x.date)}<small>${x.what}</small></span><b>${x.score}</b></button>`).join('') + '<p class="muted">Tap a round to see it or change it.</p>' : '<p class="muted">None yet. Rounds you finish and scores you add are listed here.</p>'}</div>`;
   $('#impS').onclick = pickFile;
   $('#addS').onclick = () => { U.addScore = { i: -1 }; render(); view.scrollTop = 0; };
@@ -341,6 +361,7 @@ function entry() {
   view.innerHTML = `<div class="page"><div class="row"><button id="p" style="flex:0 0 52px" aria-label="Previous hole">‹</button><h1 style="flex:1;text-align:center;margin:0">Hole ${h.n}, par ${h.par}</h1><button id="n" style="flex:0 0 52px" aria-label="Next hole">›</button></div>
     ${step('score', 'Score', h.par, 1)}${step('putts', 'Putts', 2, 0)}${step('pen', 'Penalties', 0, 0)}
     ${h.par > 3 ? `<h2>Tee shot</h2><div class="opt">${[['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right'], ['short', 'Short']].map(([k, n]) => `<button data-t="${k}" class="${s.tee === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
+    <h2>Clubs used</h2><p class="muted">Optional. Tap them in order, tee shot first.</p>${shotsOf(rd, h).length ? loggedRow(rd, h) : ''}<div class="clubs">${L.distances(S.bag).filter(c => c.on).map(c => `<button data-club="${c.id}">${c.tag}</button>`).join('')}</div>
     <h2>${x.n ? `${x.s} after ${x.n}, ${over(x.s - x.p)}` : 'No scores yet'}</h2>
     <div class="opt">${COURSE.holes.map(q => `<button data-h="${q.n}" style="flex:0 0 14%;min-width:0;padding:2px 0;line-height:1.15" class="${q.n === h.n ? 'on' : ''}"><small style="color:var(--soft);font-weight:500">${q.n}</small><br>${(rd.holes[q.n] || {}).score || '·'}</button>`).join('')}</div>
     <h2>Tees played</h2><div class="opt">${L.TEES.map(q => `<button data-tee="${q}" class="${q === rd.tee ? 'on' : ''}">${teeDot(q)}${q}</button>`).join('')}</div>
@@ -349,9 +370,11 @@ function entry() {
   $('#p').onclick = () => mv(U.hole - 1); $('#n').onclick = () => mv(U.hole + 1);
   view.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d, m = +b.dataset.m; set(k, s[k] == null ? +b.dataset.f + (k === 'pen' && d > 0 ? 1 : 0) : Math.max(m, s[k] + d)); });
   view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => set('tee', s.tee === b.dataset.t ? null : b.dataset.t));
+  view.querySelectorAll('[data-club]').forEach(b => b.onclick = () => { const l = $('.clubs').scrollLeft; logShot(rd, h, b.dataset.club, null); render(); $('.clubs').scrollLeft = l; });
+  const un = $('.undo'); if (un) un.onclick = () => { undoShot(rd, h); render(); };
   view.querySelectorAll('[data-tee]').forEach(b => b.onclick = () => { rd.tee = b.dataset.tee; save(); render(); });
   view.querySelectorAll('[data-h]').forEach(b => b.onclick = () => mv(+b.dataset.h));
-  $('#done').onclick = () => { if (old) U.editRound = null; else if (x.n) { S.rounds.push(S.round); S.round = null; } else return toast('Enter a score first'); save(); render(); view.scrollTop = 0; };
+  $('#done').onclick = () => { if (old) U.editRound = null; else if (x.n) { learn(S.round); S.rounds.push(S.round); S.round = null; } else return toast('Enter a score first'); save(); render(); view.scrollTop = 0; };
   $('#del').onclick = () => { if (!confirm('Delete this round?')) return; if (old) { S.rounds.splice(U.editRound, 1); U.editRound = null; } else S.round = null; save(); render(); };
 }
 
@@ -390,7 +413,7 @@ function more() {
     <h2>Course booklet</h2><p class="muted">A PDF of all 18 holes with your tees, club plans, notes and green arrows. It saves to your phone’s Downloads folder.</p><div class="row"><button id="pdf">Save PDF</button><button id="fold">Save PDF to fold</button></div>
     <h2>Backup</h2><p class="muted">Your bag, scores, notes and green arrows are stored on this phone only.</p><div class="row"><button id="exp">Save a backup</button><button id="imp">Restore</button></div>
     <h2>GPS check</h2><p class="muted">If GPS and the map disagree, turn on GPS, stand on the middle of the current hole’s green (hole ${U.hole}) and tap below.</p><div class="row"><button id="cal">I’m on the middle of green ${U.hole}</button><button id="uncal">Undo</button></div>
-    <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'}</p><div class="row"><button id="upd">Check for an update</button></div>
+    <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'} Updates install from here and leave no APK file behind.</p><div class="row"><button id="upd">Check for an update</button></div>
     <h2>About the numbers</h2><p class="muted">Yardages are from the club’s printed book. Hazards and greens were measured from satellite images, so allow about 5 yards, plus GPS error. Suggested clubs are a starting point: they do not know the wind, your lie or the pin. Green slopes are only what you draw.</p></div>`;
   $('#tee').onchange = e => { setTee(e.target.value); render(); };
   $('#p6').onchange = e => { S.par6 = e.target.checked; U.v = null; save(); render(); };
@@ -440,13 +463,13 @@ window.onImport = t => {
   if (!confirm('Replace everything on this phone with the backup?')) return;
   S = tidy(d); save(); U.v = null; render(); toast('Backup restored');
 };
+window.onUpdateFailed = () => { if (confirm('The update did not install. Download it in your browser instead?')) Droid.open(`https://github.com/${REPO}/releases/latest/download/nursery.apk`); };
 async function checkUpdate(loud) {
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
     if (!r.ok) throw 0;
     const j = await r.json(), n = +String(j.tag_name).replace(/\D/g, ''), have = Droid ? Droid.version() : 0;
-    const url = `https://github.com/${REPO}/releases/latest/download/nursery.apk`;
-    if (n > have && Droid) { if (loud ? confirm(`Version ${n} is ready. Download it now?`) : false) Droid.open(url); else if (!loud) toast(`Version ${n} is ready. See More, Updates`); }
+    if (n > have && Droid) { if (loud ? confirm(`Version ${n} is ready. Install it now?`) : false) Droid.update(); else if (!loud) toast(`Version ${n} is ready. See More, Updates`); }
     else if (loud) toast('You have the latest version');
   } catch (e) { if (loud) toast('Could not check. Are you online?'); }
 }

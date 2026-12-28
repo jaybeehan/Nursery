@@ -63,3 +63,14 @@ test('a total with no rating is skipped, not counted', () => {
   const h = L.handicap([], [{ date: '2024-05-13', score: 96 }, { date: '2024-05-26', score: 96, rating: 70.8, slope: 126 }]);
   assert.equal(h.skipped, 1); assert.equal(h.count, 1); assert.equal(h.diffs[0], 22.6);
 });
+test('logged clubs give distances only when they look like normal shots', () => {
+  const clubs = [{ id: 'D', yds: 220 }, { id: '7I', yds: 150 }], at = y => [1000, 1000 + y / C.yd];
+  const x = L.shotYards([{ c: 'D', p: at(0) }, { c: '7I', p: at(225) }, { c: '7I', p: at(265) }, { c: '7I' }, { c: 'D', p: at(500) }], clubs);
+  assert.equal(x.map(s => s.yds).join(), '225,40,,,'); assert.equal(x.map(s => s.full).join(), 'true,false,false,false,false');
+  assert.equal(L.shotYards(undefined, clubs).length, 0);
+});
+test('tee clubs count scored par 4s and 5s, and skip a first shot logged away from the tee', () => {
+  const h1 = C.holes[0], tee = h1.tees[1].slice(2), rd = { holes: { 1: { par: 4, score: 5, shots: [{ c: 'D', p: tee }] }, 2: { par: 4, score: 6, shots: [{ c: 'D' }] }, 3: { par: 3, score: 3, shots: [{ c: '7I' }] }, 4: { par: 4, shots: [{ c: 'D' }] }, 7: { par: 4, score: 4, shots: [{ c: '9I', p: C.holes[6].c }] }, 8: { par: 4, score: 4 } } };
+  const t = L.teeClubs([rd], n => C.holes[n - 1]);
+  assert.equal(t.length, 1); assert.equal(t[0].plays, 2); assert.equal(t[0].avg, 1.5);
+});

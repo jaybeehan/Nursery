@@ -72,3 +72,8 @@ textarea{width:100%;min-height:130px;border:1px solid #9fb0a4;border-radius:10px
 input[type=date],input[type=text]{height:44px;border:1px solid #9fb0a4;border-radius:8px;background:#fff;padding:0 8px;max-width:210px}
 .past{display:flex;align-items:center;width:100%;text-align:left;min-height:60px;margin-bottom:8px}.past span{flex:1}.past small{display:block;font-weight:500;font-size:14px;color:var(--soft)}.past b{font-size:24px}
 input,textarea{-webkit-user-select:text;user-select:text}
+.logged{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.logged span{flex:1}
+.logged button{min-height:40px}
+#log{position:absolute;left:8px;bottom:8px;min-width:88px;min-height:52px}
+#log[hidden]{display:none}

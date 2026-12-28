@@ -160,6 +160,28 @@
     return { holes: Object.values(by).map(b => ({ ...b, avg: b.over / b.plays })).sort((a, b) => b.avg - a.avg), t };
   }
 
+  // Logged shots are { c: club id, p: map position if GPS was good }. Any can be missing, so a
+  // distance needs a position for a shot and for the next one, and must be near what the club
+  // usually goes: a skipped shot reads far too long and a mishit far too short.
+  function shotYards(shots, clubs) {
+    return (shots || []).map((s, i, a) => {
+      const q = a[i + 1], yds = s.p && q && q.p ? Math.round(dist(s.p, q.p)) : null, usual = (clubs.find(c => c.id === s.c) || {}).yds;
+      return { c: s.c, yds, full: !!(yds && usual && yds >= usual * 0.75 && yds <= usual * 1.3) };
+    });
+  }
+  // How each club off the tee works out on par 4s and 5s. The first logged shot is the tee shot, unless GPS says otherwise.
+  function teeClubs(rounds, holeOf) {
+    const by = {};
+    for (const rd of rounds) for (const n in rd.holes) {
+      const s = rd.holes[n], h = holeOf(+n), a = (s.shots || [])[0];
+      if (!s.score || !a || (s.par || h.par) < 4) continue;
+      if (a.p && !h.tees.some(t => dist(a.p, [t[2], t[3]]) < 40)) continue;
+      const b = by[a.c] || (by[a.c] = { c: a.c, plays: 0, over: 0 });
+      b.plays++; b.over += s.score - (s.par || h.par);
+    }
+    return Object.values(by).map(b => ({ ...b, avg: b.over / b.plays })).sort((a, b) => b.plays - a.plays);
+  }
+
   // World Handicap System, as Golf Canada uses it: rounds in the average, then the adjustment for few scores.
   const HCP = n => n < 3 ? null : n === 3 ? [1, -2] : n === 4 ? [1, -1] : n === 5 ? [1, 0] : n === 6 ? [2, -1] : n <= 8 ? [2, 0] : n <= 11 ? [3, 0] : n <= 14 ? [4, 0] : n <= 16 ? [5, 0] : n <= 18 ? [6, 0] : n === 19 ? [7, 0] : [8, 0];
   const r1 = x => Math.round(x * 10 + (x < 0 ? -1e-7 : 1e-7)) / 10;
@@ -193,7 +215,7 @@
     return { index: indexOf(diffs), count: diffs.length, used: t ? t[0] : 0, diffs, skipped };
   }
 
-  const api = { handicap, courseHandicap, indexOf, cap, TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
+  const api = { shotYards, teeClubs, handicap, courseHandicap, indexOf, cap, TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
