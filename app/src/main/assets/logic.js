@@ -6,14 +6,15 @@
 
   // Every club the app knows, with its usual share of a 7-iron distance.
   // The shares are only used to fill gaps between distances you give.
+  // A fourth value is the short button label, where it differs from the saved id.
   const CLUBS = [
     ['D', 'Driver', 1.47], ['3W', '3-wood', 1.36], ['5W', '5-wood', 1.29], ['7W', '7-wood', 1.23],
     ['3H', '3-hybrid', 1.27], ['4H', '4-hybrid', 1.21], ['5H', '5-hybrid', 1.15],
     ['3I', '3-iron', 1.25], ['4I', '4-iron', 1.19], ['5I', '5-iron', 1.13], ['6I', '6-iron', 1.07],
     ['7I', '7-iron', 1], ['8I', '8-iron', 0.92], ['9I', '9-iron', 0.84],
-    ['PW', 'Pitching wedge', 0.76], ['GW', 'Gap wedge', 0.67], ['SW', 'Sand wedge', 0.57], ['LW', 'Lob wedge', 0.47],
+    ['PW', 'Pitching wedge', 0.76], ['GW', '52° wedge', 0.67, '52°'], ['SW', '56° wedge', 0.57, '56°'], ['LW', '60° wedge', 0.47, '60°'],
   ];
-  const DEFAULT_ON = ['D', '3W', '5W', '4H', '5I', '6I', '7I', '8I', '9I', 'PW', 'GW', 'SW'];
+  const DEFAULT_ON = ['D', '3W', '5W', '4H', '5I', '6I', '7I', '8I', '9I', 'PW', 'GW', 'SW', 'LW'];
   const share = id => CLUBS.find(c => c[0] === id)[2];
   const clubName = id => CLUBS.find(c => c[0] === id)[1];
 
@@ -89,9 +90,9 @@
       return pts[pts.length - 1][1];
     };
     const out = [];
-    for (const [id, name, sh] of CLUBS) {
-      if (known[id]) out.push({ id, name, on: !!(bag[id] || {}).on, ...known[id], yds: Math.round(known[id].yds) });
-      else out.push({ id, name, on: !!(bag[id] || {}).on, yds: pts.length ? Math.round(scale(sh) * sh) : null, from: 'guess', n: 0 });
+    for (const [id, name, sh, tag = id] of CLUBS) {
+      if (known[id]) out.push({ id, name, tag, on: !!(bag[id] || {}).on, ...known[id], yds: Math.round(known[id].yds) });
+      else out.push({ id, name, tag, on: !!(bag[id] || {}).on, yds: pts.length ? Math.round(scale(sh) * sh) : null, from: 'guess', n: 0 });
     }
     return out;
   }

@@ -5,12 +5,14 @@ const REPO = 'jaybeehan/nursery';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ---------- saved data ---------- */
-const fresh = () => ({ v: 1, tee: 'White', par6: false, trusted: '', awake: true, offset: [0, 0], greens: {}, notes: {}, round: null, rounds: [],
+const fresh = () => ({ v: 1, lofts: true, tee: 'White', par6: false, trusted: '', awake: true, offset: [0, 0], greens: {}, notes: {}, round: null, rounds: [],
   bag: Object.fromEntries(L.CLUBS.map(c => [c[0], { on: L.DEFAULT_ON.includes(c[0]), yds: null, shots: [] }])) });
 function tidy(d) {
   const f = fresh(), o = { ...f, ...(d && typeof d === 'object' ? d : {}) };
   o.bag = { ...f.bag, ...(o.bag || {}) };
   for (const k in o.bag) o.bag[k] = { on: false, yds: null, ...o.bag[k], shots: Array.isArray(o.bag[k].shots) ? o.bag[k].shots : [] };
+  // Versions 1 and earlier had gap, sand and lob wedges. They are now 52, 56 and 60, all carried.
+  if (d && !d.lofts) { for (const k of ['GW', 'SW', 'LW']) o.bag[k].on = true; o.lofts = true; }
   if (!Array.isArray(o.rounds)) o.rounds = [];
   if (!Array.isArray(o.offset)) o.offset = [0, 0];
   if (!L.TEES.includes(o.tee)) o.tee = 'White';
@@ -154,7 +156,7 @@ function panel(h, o, clubs, pl, club, target) {
     if (U.target) { const d = L.dist(o.p, U.target), n = L.nearest(clubs, d); s += d > clubs[0].yds + 15 ? `<p>That spot is ${Math.round(d)}, past your longest club (${clubs[0].yds}).</p>` : `<p><b>${esc(n.name)}</b> goes about ${n.yds}. That spot is ${Math.round(d)}.</p>`; }
     else if (U.club) s += `<p><b>${esc(club.name)}</b> leaves about ${Math.max(0, Math.round(o.back - club.yds))}.</p>`;
     else if (pl.length) s += `<p>${pl.map((x, i) => `<b>${i + 1}. ${esc(x.club.name)}</b> ${x.club.yds}${x.club.from === 'guess' ? '*' : ''}. ${esc(x.why)}`).join('<br>')}${pl.some(x => x.club.from === 'guess') ? '<br><span class="muted">* estimated distance</span>' : ''}</p>`;
-    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${club && c.id === club.id && !U.target ? 'on' : ''}">${c.id}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
+    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${club && c.id === club.id && !U.target ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
   }
   if (hz.length) s += `<p class="muted" style="margin:0 0 8px">${hz.map(z => `${esc(z.name)} <b>${z.reach === z.clear ? z.reach : z.reach + '–' + z.clear}</b>`).join(' &nbsp; ')}</p>`;
   s += `<div class="row"><button id="gps" class="${U.gpsOn ? 'on' : ''}">${U.gpsOn ? 'GPS on' : 'Use GPS'}</button>${U.gpsOn && clubs.length ? `<button id="shot" class="${U.start ? 'main' : ''}">${U.start ? 'I’m at my ball' : 'Measure a shot'}</button>` : ''}</div>`;
@@ -292,17 +294,23 @@ function entry() {
 
 /* ---------- bag ---------- */
 function bag() {
-  const list = L.distances(S.bag), any = list.some(c => c.from !== 'guess');
-  const src = c => c.from === 'guess' ? (c.yds ? `about ${c.yds}` : '') : c.from === 'you' ? 'yours' : `${c.yds} from ${c.n} shot${c.n === 1 ? '' : 's'}`;
-  view.innerHTML = `<div class="page"><h1>My bag</h1><p class="muted">Tick the clubs you carry. Type the total distance of a normal good hit, in yards, for any you know. The app estimates the rest${any ? ' and marks them “about”' : ''}. Your 7-iron alone is enough to start; adding your driver helps most.</p>
-    <div class="set"><span>Off the tee, I trust my</span><select id="trust"><option value="">No favourite</option>${list.filter(c => c.on).map(c => `<option value="${c.id}" ${S.trusted === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
-    ${list.map(c => `<div class="club"><label><input type="checkbox" data-on="${c.id}" ${c.on ? 'checked' : ''}>${c.name}</label><span class="est" id="e-${c.id}">${src(c)}</span><input type="number" inputmode="numeric" min="20" max="400" data-y="${c.id}" value="${S.bag[c.id].yds ?? ''}" aria-label="${c.name} yards" placeholder="yds"></div>`).join('')}
-    ${list.some(c => c.n) ? '<div class="row" style="margin-top:16px"><button id="forget">Forget measured shots</button></div>' : ''}
-    <p class="muted" style="margin-top:14px">On the course, turn on GPS and use Measure a shot. Each one you save pulls that club towards what you really hit.</p></div>`;
-  view.querySelectorAll('[data-on]').forEach(b => b.onchange = () => { S.bag[b.dataset.on].on = b.checked; if (!b.checked && S.trusted === b.dataset.on) S.trusted = ''; save(); render(); });
+  const list = L.distances(S.bag), mine = list.filter(c => c.on), rest = list.filter(c => !c.on);
+  const src = c => c.n ? `${c.yds} from ${c.n} shot${c.n === 1 ? '' : 's'}` : c.from === 'guess' && c.yds ? 'estimate' : '';
+  view.innerHTML = `<div class="page"><h1>My bag</h1><p class="muted">Type how far a normal good hit goes, in total yards, for any club you know. Grey numbers are estimates from the ones you gave.</p>
+    ${mine.map(c => `<div class="club"><span class="name">${c.name}</span><span class="est" id="e-${c.id}">${src(c)}</span><input type="number" inputmode="numeric" min="20" max="400" data-y="${c.id}" value="${S.bag[c.id].yds ?? ''}" placeholder="${c.from === 'guess' && c.yds ? c.yds : 'yds'}" aria-label="${c.name} yards"><button class="x" data-off="${c.id}" aria-label="Take ${c.name} out of the bag">×</button></div>`).join('')}
+    <p class="muted" style="margin-top:10px">${mine.length} clubs, plus your putter.</p>
+    <h2>Add a club</h2><div class="opt add">${rest.map(c => `<button data-add="${c.id}">${c.name}</button>`).join('')}</div>
+    <div class="set" style="margin-top:20px"><label for="trust">Off the tee, I trust my</label><select id="trust"><option value="">No favourite</option>${mine.map(c => `<option value="${c.id}" ${S.trusted === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
+    <p class="muted" style="margin-top:14px">On the course, turn on GPS and use Measure a shot. Each one you save pulls that club towards what you really hit.</p>
+    ${list.some(c => c.n) ? '<div class="row"><button id="forget">Forget measured shots</button></div>' : ''}</div>`;
+  view.querySelectorAll('[data-off]').forEach(b => b.onclick = () => { S.bag[b.dataset.off].on = false; if (S.trusted === b.dataset.off) S.trusted = ''; save(); render(); toast(`${L.clubName(b.dataset.off)} removed. Its distance is kept`); });
+  view.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { S.bag[b.dataset.add].on = true; save(); render(); });
   view.querySelectorAll('[data-y]').forEach(b => {
-    b.oninput = () => { const n = Math.round(+b.value); S.bag[b.dataset.y].yds = n >= 20 && n <= 400 ? n : null; if (S.bag[b.dataset.y].yds) S.bag[b.dataset.y].on = true; save(); for (const c of L.distances(S.bag)) $('#e-' + c.id).textContent = src(c); };
-    b.onchange = () => { if (b.value && !S.bag[b.dataset.y].yds) toast('Use a number from 20 to 400'); const c = view.querySelector(`[data-on="${b.dataset.y}"]`); c.checked = S.bag[b.dataset.y].on; };
+    b.oninput = () => {
+      const n = Math.round(+b.value); S.bag[b.dataset.y].yds = n >= 20 && n <= 400 ? n : null; save();
+      for (const c of L.distances(S.bag)) if (c.on) { $('#e-' + c.id).textContent = src(c); view.querySelector(`[data-y="${c.id}"]`).placeholder = c.from === 'guess' && c.yds ? c.yds : 'yds'; }
+    };
+    b.onchange = () => { if (b.value && !S.bag[b.dataset.y].yds) toast('Use a number from 20 to 400'); };
   });
   $('#trust').onchange = e => { S.trusted = e.target.value; save(); };
   if ($('#forget')) $('#forget').onclick = () => { if (confirm('Forget every measured shot? The distances you typed stay.')) { for (const k in S.bag) S.bag[k].shots = []; save(); render(); } };

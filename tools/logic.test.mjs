@@ -37,3 +37,8 @@ test('plans reach the green and never lay up in crossing water', () => {
     for (const s of p.slice(0, -1)) for (const [n, f] of h.cross) if (f < t[1]) assert.ok(s.left < n || s.left > f, `hole ${h.n} ${t[0]} 7i ${seven} leaves ${s.left}`);
   }
 });
+test('wedges are named by loft and step down evenly', () => {
+  const w = L.distances(bagOf({ '7I': 150 })).filter(c => ['PW', 'GW', 'SW', 'LW'].includes(c.id));
+  assert.equal(w.map(c => c.tag).join(' '), 'PW 52° 56° 60°'); assert.ok(w.every(c => c.on));
+  for (let i = 1; i < 4; i++) assert.ok(w[i - 1].yds - w[i].yds >= 10 && w[i - 1].yds - w[i].yds <= 18);
+});
