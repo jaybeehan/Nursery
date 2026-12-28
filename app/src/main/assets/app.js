@@ -39,7 +39,7 @@ function render() {
   ({ play, card, bag, more })[U.tab]();
   view.scrollTop = y;
 }
-$('#tabs').onclick = e => { const t = e.target.dataset.tab; if (t) { U.tab = t; U.editRound = null; render(); view.scrollTop = 0; } };
+$('#tabs').onclick = e => { const t = e.target.dataset.tab; if (t) { view.onclick = null; U.tab = t; U.editRound = null; render(); view.scrollTop = 0; } };
 
 /* ---------- where you are ---------- */
 function origin(h) {
@@ -77,12 +77,23 @@ function go(n) {
 function play() {
   const h = holeOf(U.hole), t = teeOf(h);
   view.innerHTML = `<div class="hole"><button id="prev" aria-label="Previous hole">‹</button><button class="num" id="pick" aria-label="Choose hole">${h.n}</button>
-    <div class="info"><b>Par ${h.par}</b> &nbsp;Handicap ${h.hcp}<br>${t[1]} yards from ${esc(S.tee)}</div><button id="next" aria-label="Next hole">›</button></div>
+    <div class="info"><b>Par ${h.par}</b> &nbsp;Handicap ${h.hcp}<br><button id="tees" aria-label="Change tees. Now ${S.tee}">${teeDot(S.tee)}${S.tee} ${t[1]} <span aria-hidden="true">▾</span></button></div><button id="next" aria-label="Next hole">›</button></div>
     <div class="seg">${[['map', 'Map'], ['green', 'Green'], ['notes', 'Notes']].map(([k, n]) => `<button data-seg="${k}" class="${U.seg === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="body" style="display:contents"></div>`;
   $('#prev').onclick = () => go(U.hole - 1); $('#next').onclick = () => go(U.hole + 1);
-  $('#pick').onclick = pickHole;
+  $('#pick').onclick = pickHole; $('#tees').onclick = pickTee;
   $('.seg').onclick = e => { if (e.target.dataset.seg) { U.seg = e.target.dataset.seg; render(); } };
   ({ map: mapSeg, green: greenSeg, notes: notesSeg })[U.seg]();
+}
+const TEE_COLOUR = { Blue: '#2456a6', White: '#fff', Silver: '#a9b0b5', Red: '#b8281f' };
+const teeDot = t => `<i class="dot" style="background:${TEE_COLOUR[t]}"></i>`;
+const teeTotal = t => COURSE.holes.reduce((a, h) => a + holeOf(h.n).tees.find(x => x[0] === t)[1], 0).toLocaleString('en-CA');
+// Changing tees also changes the round in progress, so its record stays right.
+function setTee(t) { S.tee = t; if (S.round) S.round.tee = t; U.v = null; U.target = null; U.club = null; save(); }
+function pickTee() {
+  const h = holeOf(U.hole);
+  view.className = '';
+  view.innerHTML = `<div class="page"><h1>Which tees?</h1>${h.tees.map(t => `<button class="tee ${t[0] === S.tee ? 'on' : ''}" data-tee="${t[0]}">${teeDot(t[0])}<span>${t[0]}<small>${teeTotal(t[0])} yards, rating ${COURSE.rating[t[0]][0].toFixed(1)}, slope ${COURSE.rating[t[0]][1]}</small></span><b>${t[1]}</b></button>`).join('')}<p class="muted">The big number is hole ${h.n}. Your choice stays until you change it${S.round ? ', and applies to the round you are playing' : ''}.</p></div>`;
+  view.onclick = e => { const b = e.target.closest('[data-tee]'); if (b) { view.onclick = null; setTee(b.dataset.tee); render(); } };
 }
 function pickHole() {
   view.className = '';
@@ -126,15 +137,15 @@ function drawPlay() {
   const v = U.v, c = Math.cos(v.a) * v.k, s = Math.sin(v.a) * v.k;
   $('#world').setAttribute('transform', `matrix(${c} ${s} ${-s} ${c} ${v.x} ${v.y})`);
   let g = '';
-  for (const [x, y, n] of COURSE.labels) { const p = toScreen(v, [x, y]); if (p[0] > 20 && p[0] < W - 20 && p[1] > 16 && p[1] < H - 8) g += txt(p[0], p[1], n, { f: '#174f73' }); }
+  const put = [];
+  for (const [x, y, n] of COURSE.labels) { const p = toScreen(v, [x, y]); if (put.some(q => q[2] === n && Math.hypot(q[0] - p[0], q[1] - p[1]) < 60)) continue; put.push([p[0], p[1], n]); if (p[0] > 20 && p[0] < W - 20 && p[1] > 16 && p[1] < H - 8) g += txt(p[0], p[1], n, { f: '#174f73' }); }
   const maxT = o.back;
   for (let d = 50; d < maxT - 15; d += 50) {
     const p = toScreen(v, L.along(h, d)), f = { 100: '#b8281f', 150: '#fff', 200: '#2456a6' }[d] || '#14231b';
     g += `<path d="M${p[0].toFixed(1)} ${(p[1] - 5).toFixed(1)}l5 5-5 5-5-5Z" fill="${f}" stroke="#14231b"/>` + txt(p[0] + 9, p[1] + 4.5, d, { a: 'start', z: 12 });
   }
-  const colours = { Blue: '#2456a6', White: '#fff', Silver: '#a9b0b5', Red: '#b8281f' };
-  for (const t of [...h.tees].reverse()) { const p = toScreen(v, [t[2], t[3]]); g += `<circle cx="${p[0]}" cy="${p[1]}" r="${t[0] === S.tee ? 6.5 : 4}" fill="${colours[t[0]]}" stroke="#14231b" stroke-width="${t[0] === S.tee ? 2 : 1}"/>`; }
-  const mine = toScreen(v, teeOf(h).slice(2)); g += `<circle cx="${mine[0]}" cy="${mine[1]}" r="6.5" fill="${colours[S.tee]}" stroke="#14231b" stroke-width="2"/>`;
+  for (const t of [...h.tees].reverse()) { const p = toScreen(v, [t[2], t[3]]); g += `<circle cx="${p[0]}" cy="${p[1]}" r="${t[0] === S.tee ? 6.5 : 4}" fill="${TEE_COLOUR[t[0]]}" stroke="#14231b" stroke-width="${t[0] === S.tee ? 2 : 1}"/>`; }
+  const mine = toScreen(v, teeOf(h).slice(2)); g += `<circle cx="${mine[0]}" cy="${mine[1]}" r="6.5" fill="${TEE_COLOUR[S.tee]}" stroke="#14231b" stroke-width="2"/>`;
   let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : `From the ${S.tee} tee`;
   if (target) {
     const a = toScreen(v, o.p), b = toScreen(v, target), e = toScreen(v, h.c), d1 = L.dist(o.p, target), d2 = L.dist(target, h.c);
@@ -265,11 +276,12 @@ const total = rd => Object.values(rd.holes).reduce((a, s) => s.score ? { s: a.s 
 function card() {
   if (S.round || U.editRound != null) return entry();
   const st = L.stats(S.rounds, holeOf), t = st.t;
-  view.innerHTML = `<div class="page"><h1>Scores</h1><div class="row"><button class="main" id="new">Start a round</button></div>
+  view.innerHTML = `<div class="page"><h1>Scores</h1><div class="opt" id="rt" role="group" aria-label="Tees for this round">${L.TEES.map(t => `<button data-tee="${t}" class="${t === S.tee ? 'on' : ''}">${teeDot(t)}${t}</button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="main" id="new">Start a round from ${S.tee}</button></div>
     ${S.rounds.length ? `<h2>Where the shots go</h2><table><thead><tr><th>Hole</th><th>Rounds</th><th>Average</th></tr></thead><tbody>${st.holes.slice(0, 5).map(b => `<tr><td>Hole ${b.n}</td><td>${b.plays}</td><td><b>${b.avg > 0 ? '+' : ''}${b.avg.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>
     <p class="muted" style="margin-top:10px">${t.fwN ? `Fairways ${Math.round(100 * t.fw / t.fwN)}%, missed left ${t.l}, right ${t.r}. ` : ''}${t.puttN ? `${(t.putts / t.puttN).toFixed(2)} putts a hole. ` : ''}${t.pen} ${t.pen === 1 ? 'penalty' : 'penalties'}.</p>
-    <h2>Rounds</h2>${S.rounds.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const x = total(r); return `<button data-r="${i}" style="width:100%;display:flex;justify-content:space-between;margin-bottom:6px;align-items:center"><span>${esc(r.date)}</span><span>${x.s} (${over(x.s - x.p)})${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}</span></button>`; }).join('')}`
+    <h2>Rounds</h2>${S.rounds.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const x = total(r); return `<button data-r="${i}" style="width:100%;display:flex;justify-content:space-between;margin-bottom:6px;align-items:center"><span>${TEE_COLOUR[r.tee] ? teeDot(r.tee) + r.tee + ' &nbsp;' : ''}${esc(r.date)}</span><span>${x.s} (${over(x.s - x.p)})${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}</span></button>`; }).join('')}`
     : '<p class="muted" style="margin-top:14px">After a few rounds, this page shows which holes cost you the most.</p>'}</div>`;
+  $('#rt').onclick = e => { const b = e.target.closest('[data-tee]'); if (b) { setTee(b.dataset.tee); render(); } };
   $('#new').onclick = () => { const d = new Date(); S.round = { date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, tee: S.tee, at: U.hole, holes: {} }; save(); render(); };
   view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { U.editRound = +b.dataset.r; render(); });
 }
@@ -328,7 +340,7 @@ function more() {
     <h2>GPS check</h2><p class="muted">If GPS and the map disagree, turn on GPS, stand on the middle of the current hole’s green (hole ${U.hole}) and tap below.</p><div class="row"><button id="cal">I’m on the middle of green ${U.hole}</button><button id="uncal">Undo</button></div>
     <h2>Updates</h2><p class="muted" id="ver">${ver ? `You have version ${ver}.` : 'Browser preview.'}</p><div class="row"><button id="upd">Check for an update</button></div>
     <h2>About the numbers</h2><p class="muted">Yardages are from the club’s printed book. Hazards and greens were measured from satellite images, so allow about 5 yards, plus GPS error. Suggested clubs are a starting point: they do not know the wind, your lie or the pin. Green slopes are only what you draw.</p></div>`;
-  $('#tee').onchange = e => { S.tee = e.target.value; U.v = null; U.target = null; save(); render(); };
+  $('#tee').onchange = e => { setTee(e.target.value); render(); };
   $('#p6').onchange = e => { S.par6 = e.target.checked; U.v = null; save(); render(); };
   $('#aw').onchange = e => { S.awake = e.target.checked; save(); if (Droid) Droid.keepAwake(S.awake); };
   $('#exp').onclick = () => { const t = JSON.stringify(S); if (Droid) Droid.exportData(t); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t])); a.download = 'nursery-backup.json'; a.click(); } };
