@@ -290,22 +290,25 @@ const over = n => n === 0 ? 'E' : (n > 0 ? '+' : '−') + Math.abs(n);
 const total = rd => Object.values(rd.holes).reduce((a, s) => s.score ? { s: a.s + s.score, p: a.p + s.par, n: a.n + 1 } : a, { s: 0, p: 0, n: 0 });
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function addScore() {
-  const i = U.addScore.i, old = S.other[i], rt = old ? [old.rating, old.slope] : COURSE.rating[S.tee];
-  view.innerHTML = `<div class="page"><h1>${old ? 'Change this score' : 'Add a score'}</h1><p class="muted">For 18-hole rounds from before the app, or at another course. The rating and slope are on that course’s scorecard. They start as the Nursery’s ${S.tee} tees.</p>
+  const i = U.addScore.i, old = S.other[i], rt = old ? [old.rating, old.slope] : COURSE.rating[S.tee], n = old && old.n || 18;
+  view.innerHTML = `<div class="page"><h1>${old ? 'Change this score' : 'Add a score'}</h1><p class="muted">${n < 18 ? `This one was ${n} holes, so it is listed but not counted in your handicap.</p>` : `For 18-hole rounds from before the app, or at another course. The rating and slope are on that course’s scorecard. ${old ? 'Without them the round is listed but not counted in your handicap.' : `They start as the Nursery’s ${S.tee} tees.`}</p>`}
     <div class="set"><label for="a-date">Date</label><input type="date" id="a-date" value="${old ? esc(old.date) : today()}" max="${today()}"></div>
     <div class="set"><label for="a-name">Course</label><input type="text" id="a-name" maxlength="40" value="${old ? esc(old.name) : 'Nursery'}"></div>
     <div class="set"><label for="a-score">Total score</label><input type="number" inputmode="numeric" id="a-score" value="${old ? old.score : ''}"></div>
-    <div class="set"><label for="a-rating">Rating</label><input type="number" inputmode="decimal" step="0.1" id="a-rating" value="${rt[0].toFixed(1)}"></div>
-    <div class="set"><label for="a-slope">Slope</label><input type="number" inputmode="numeric" id="a-slope" value="${rt[1]}"></div>
+    ${n < 18 ? '' : `<div class="set"><label for="a-rating">Rating</label><input type="number" inputmode="decimal" step="0.1" id="a-rating" value="${rt[0] ? rt[0].toFixed(1) : ''}"></div>
+    <div class="set"><label for="a-slope">Slope</label><input type="number" inputmode="numeric" id="a-slope" value="${rt[1] || ''}"></div>`}
     <div class="row" style="margin-top:16px"><button id="a-no">Cancel</button>${old ? '<button id="a-del">Delete</button>' : ''}<button class="main" id="a-ok">Save</button></div></div>`;
   if (old) $('#a-del').onclick = () => { if (confirm('Delete this score?')) { S.other.splice(i, 1); U.addScore = false; save(); render(); } };
   $('#a-no').onclick = () => { U.addScore = false; render(); };
   $('#a-ok').onclick = () => {
-    const e = { date: $('#a-date').value, name: $('#a-name').value.trim(), score: Math.round(+$('#a-score').value), rating: +$('#a-rating').value, slope: Math.round(+$('#a-slope').value) };
+    const e = { date: $('#a-date').value, name: $('#a-name').value.trim(), score: Math.round(+$('#a-score').value) }, val = q => n < 18 ? 0 : +$(q).value;
+    if (val('#a-rating') || val('#a-slope') || !old) { e.rating = val('#a-rating'); e.slope = Math.round(val('#a-slope')); }
+    if (n < 18) e.n = n;
+    if (old && old.par) e.par = old.par;
     if (!e.date) return toast('Pick a date');
-    if (!(e.score >= 55 && e.score <= 200)) return toast('Enter your 18-hole total');
-    if (!(e.rating >= 50 && e.rating <= 85)) return toast('A rating is a number like 70.8');
-    if (!(e.slope >= 55 && e.slope <= 155)) return toast('A slope is from 55 to 155');
+    if (!(e.score >= 3 * n && e.score <= 200)) return toast(`Enter your ${n}-hole total`);
+    if ('rating' in e && !(e.rating >= 50 && e.rating <= 85)) return toast('A rating is a number like 70.8');
+    if ('slope' in e && !(e.slope >= 55 && e.slope <= 155)) return toast('A slope is from 55 to 155');
     if (old) S.other[i] = e; else S.other.push(e); U.addScore = false; save(); render(); toast(old ? 'Score changed' : 'Score added');
   };
 }
@@ -314,15 +317,15 @@ function card() {
   if (U.addScore) return addScore();
   const st = L.stats(S.rounds, holeOf), t = st.t, hc = L.handicap(S.rounds, S.other);
   const log = S.rounds.map((r, i) => { const x = total(r); return { k: 'r', i, date: r.date, score: x.s, what: `${TEE_COLOUR[r.tee] ? teeDot(r.tee) + r.tee : 'Nursery'}, ${over(x.s - x.p)}${x.n < 18 ? `, ${x.n} hole${x.n > 1 ? 's' : ''}` : ''}` }; })
-    .concat(S.other.map((r, i) => ({ k: 'o', i, date: r.date, score: r.score, what: `${esc(r.name || 'Added score')}, rating ${r.rating}, slope ${r.slope}` }))).sort((a, b) => a.date < b.date ? 1 : -1);
+    .concat(S.other.map((r, i) => ({ k: 'o', i, date: r.date, score: r.score, what: `${esc(r.name || 'Added score')}, ${r.rating ? `rating ${r.rating}, slope ${r.slope}` : `${r.par ? over(r.score - r.par) + ', ' : ''}${r.n < 18 ? r.n + ' holes, ' : ''}total only`}` }))).sort((a, b) => a.date < b.date ? 1 : -1);
   const strokes = hc.index == null ? null : L.courseHandicap(hc.index, S.tee), sign = n => n < 0 ? '+' + -n : String(n);
   view.innerHTML = `<div class="page"><h1>Scores</h1><div class="row"><button class="main" id="new">Start a round from ${S.tee}</button></div>
     <h2>My handicap</h2>
     ${hc.index == null ? `<p>${3 - hc.count === 1 ? 'One more round' : `${3 - hc.count} rounds`} of 18 holes to go. You can add past scores from any course.</p>` : `<div class="hcp"><div><b>${sign(hc.index.toFixed(1))}</b>Index</div><div><b>${sign(strokes)}</b>Strokes here from ${S.tee}</div></div><p class="muted">Best ${hc.used} of your last ${Math.min(20, hc.count)} rounds. Unofficial: Golf Canada keeps the official one.</p>`}
     <div class="row"><button id="addS">Add a score</button><button id="impS">Import scores</button></div>
-    ${hc.skipped ? `<p class="muted" style="margin-top:8px">${hc.skipped} round${hc.skipped > 1 ? 's are' : ' is'} not counted: a round needs all 18 holes, and Red is left out because the club’s book does not say whose rating it lists.</p>` : ''}
+    ${hc.skipped ? `<p class="muted" style="margin-top:8px">${hc.skipped} round${hc.skipped > 1 ? 's are' : ' is'} not counted: a round needs all 18 holes and a rating. Red is left out because the club’s book does not say whose rating it lists.</p>` : ''}
     ${S.rounds.length ? `<h2>Where the shots go</h2><table><thead><tr><th>Hole</th><th>Rounds</th><th>Average</th></tr></thead><tbody>${st.holes.slice(0, 5).map(b => `<tr><td>Hole ${b.n}</td><td>${b.plays}</td><td><b>${b.avg > 0 ? '+' : ''}${b.avg.toFixed(1)}</b></td></tr>`).join('')}</tbody></table>
-    <p class="muted" style="margin-top:10px">${t.fwN ? `Fairways ${Math.round(100 * t.fw / t.fwN)}%, missed left ${t.l}, right ${t.r}. ` : ''}${t.puttN ? `${(t.putts / t.puttN).toFixed(2)} putts a hole. ` : ''}${t.pen} ${t.pen === 1 ? 'penalty' : 'penalties'}.</p>
+    <p class="muted" style="margin-top:10px">${t.fwN ? `Fairways ${Math.round(100 * t.fw / t.fwN)}%, missed left ${t.l}, right ${t.r}. ` : ''}${t.puttN ? `${(t.putts / t.puttN).toFixed(2)} putts a hole. ` : ''}${t.pen ? `${t.pen} ${t.pen === 1 ? 'penalty' : 'penalties'}.` : ''}</p>
     ` : ''}
     <h2>My rounds</h2>${log.length ? log.map(x => `<button class="past" data-${x.k}="${x.i}"><span>${esc(x.date)}<small>${x.what}</small></span><b>${x.score}</b></button>`).join('') + '<p class="muted">Tap a round to see it or change it.</p>' : '<p class="muted">None yet. Rounds you finish and scores you add are listed here.</p>'}</div>`;
   $('#impS').onclick = pickFile;
@@ -412,15 +415,16 @@ function more() {
   $('#upd').onclick = () => checkUpdate(true);
 }
 window.onPdfSaved = n => { if (confirm(`Saved to Downloads as “${n}”.\n\nOpen it now?`)) Droid.openPdf(); };
-// Adds rounds from a scores file to what is already here, skipping any that are already listed.
+// Adds rounds from a scores file to what is already here, skipping any that are already listed. A round with no hole scores is kept as a total.
 function addRounds(list) {
   let n = 0, same = 0;
   for (const r of Array.isArray(list) ? list : []) {
     const holes = {};
     for (let i = 1; i <= 18; i++) { const v = Math.round(+(r.scores || [])[i - 1]); if (v >= 1 && v <= 20) holes[i] = { par: i === 11 && r.par6 ? 6 : COURSE.holes[i - 1].par, score: v }; }
-    if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !Object.keys(holes).length) continue;
-    const sum = total({ holes }).s;
-    if (S.rounds.some(x => x.date === r.date && total(x).s === sum) || S.other.some(x => x.date === r.date && x.score === sum)) { same++; continue; }
+    const byHole = Object.keys(holes).length > 0, sum = byHole ? total({ holes }).s : Math.round(+r.total), key = o => COURSE.holes.map(h => (o[h.n] || {}).score || 0).join();
+    if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !(sum >= 1 && sum <= 200)) continue;
+    if (S.rounds.some(x => x.date === r.date && (byHole ? key(x.holes) === key(holes) : total(x).s === sum)) || S.other.some(x => x.date === r.date && x.score === sum)) { same++; continue; }
+    if (!byHole) { const e = { date: r.date, name: 'Nursery', score: sum }; if (r.par > 0) e.par = Math.round(+r.par); if (r.holes > 0 && r.holes < 18) e.n = Math.round(+r.holes); S.other.push(e); n++; continue; }
     S.rounds.push({ date: r.date, tee: L.TEES.includes(r.tee) ? r.tee : 'White', at: 1, holes }); n++;
   }
   if (n) { S.rounds.sort((a, b) => a.date < b.date ? -1 : 1); save(); U.tab = 'card'; }

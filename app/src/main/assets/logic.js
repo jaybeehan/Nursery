@@ -181,6 +181,7 @@
     let skipped = 0;
     const ev = rounds.map(r => ({ date: r.date, r })).concat((other || []).map(o => ({ date: o.date, o }))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0), diffs = [];
     for (const { r, o } of ev) {
+      if (o && !(o.rating && o.slope)) { skipped++; continue; } // a total with no rating
       if (o) { diffs.push(r1(113 / o.slope * (o.score - o.rating))); continue; }
       const hs = Object.entries(r.holes).filter(([, s]) => s.score);
       if (hs.length < 18 || !C.rating[r.tee] || r.tee === 'Red') { skipped++; continue; }

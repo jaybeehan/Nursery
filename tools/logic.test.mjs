@@ -59,3 +59,7 @@ test('blow-up holes are capped, and part rounds and Red are not counted', () => 
   const part = { date: '2026-07-01', tee: 'White', holes: { 1: { par: 4, score: 5 } } };
   assert.equal(L.handicap([part, rd('Red', {})], []).skipped, 2);
 });
+test('a total with no rating is skipped, not counted', () => {
+  const h = L.handicap([], [{ date: '2024-05-13', score: 96 }, { date: '2024-05-26', score: 96, rating: 70.8, slope: 126 }]);
+  assert.equal(h.skipped, 1); assert.equal(h.count, 1); assert.equal(h.diffs[0], 22.6);
+});
