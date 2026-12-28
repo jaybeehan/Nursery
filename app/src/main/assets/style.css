@@ -80,3 +80,4 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .left{font-size:15px}
 .left span{color:var(--soft)}
 .left b{margin-left:8px}
+#map .chip[hidden],#map .fit[hidden]{display:none}

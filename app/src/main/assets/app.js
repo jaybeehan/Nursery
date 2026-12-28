@@ -124,34 +124,31 @@ function holeArt(h, a) {
     `<path d="${blobs(q.trees, 1.05, -lit[0], -lit[1])}" fill="#3f6b3d"/><path d="${blobs(q.trees, 1, 0, 0)}" fill="#2f6a3a"/><path d="${blobs(q.trees, .55, lit[0], lit[1])}" fill="#4d8d50"/>`;
 }
 function buildMap() { $('#map svg').innerHTML = '<g id="world"></g><g id="over"></g>'; const h = holeOf(U.hole); $('#world').innerHTML = holeArt(h, fitView(h, 400, 500).a); }
-// Yardage marks, water names and tees, in screen positions.
-function marks(h, v, from) {
+// The 100, 150 and 200 marks and the tees, in screen positions. `skip` is the target circle.
+function marks(h, v, from, skip) {
   let g = '';
-  for (const [x, y, n] of h.labels) { const p = toScreen(v, [x, y]); g += `<text x="${p[0].toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" stroke="#1f5a85" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${n}</text>`; }
-  for (let d = 50; d < from - 25; d += 50) {
-    if (d > 200 && d % 100 && h.par > 4) continue; // Long holes get crowded.
-    const p = toScreen(v, L.along(h, d)), f = { 100: '#b8281f', 150: '#fff', 200: '#2456a6' }[d] || '#14231b';
-    g += `<path d="M${p[0].toFixed(1)} ${(p[1] - 6).toFixed(1)}l6 6-6 6-6-6Z" fill="${f}" stroke="${d === 150 ? '#14231b' : '#fff'}" stroke-width="1.3"/>` + txt(p[0] + 11, p[1] + 5, d, { a: 'start', z: 13 });
+  if (h.par > 3) for (const d of [100, 150, 200]) {
+    const p = toScreen(v, L.along(h, d)), f = { 100: '#b8281f', 150: '#fff', 200: '#2456a6' }[d];
+    if (d > from - 25 || (skip && Math.hypot(p[0] - skip[0], p[1] - skip[1]) < 30)) continue;
+    g += `<path d="M${p[0].toFixed(1)} ${(p[1] - 5).toFixed(1)}l5 5-5 5-5-5Z" fill="${f}" stroke="${d === 150 ? '#14231b' : '#fff'}" stroke-width="1.2"/>` + txt(p[0] + 10, p[1] + 4, d, { a: 'start', z: 12 });
   }
-  for (const t of h.tees.filter(t => t[0] !== S.tee).concat([teeOf(h)])) { const p = toScreen(v, [t[2], t[3]]), me = t[0] === S.tee; g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${me ? 7 : 4.5}" fill="${TEE_COLOUR[t[0]]}" stroke="#14231b" stroke-width="${me ? 2.2 : 1}"/>`; }
+  for (const t of h.tees.filter(t => t[0] !== S.tee).concat([teeOf(h)])) { const p = toScreen(v, [t[2], t[3]]), me = t[0] === S.tee; g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${me ? 7 : 3.5}" fill="${TEE_COLOUR[t[0]]}" stroke="#14231b" stroke-width="${me ? 2.2 : 1}"/>`; }
   return g;
 }
 const txt = (x, y, s, o = {}) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${o.a || 'middle'}" font-size="${o.z || 13}" font-weight="700" fill="${o.f || '#14231b'}" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">${esc(s)}</text>`;
-// Yards to reach and to clear each hazard, down the left edge with a line to where it is.
+// Water and sand the next shot can reach: yards to reach and to clear, down the left edge with a line to where it is.
 const isTrouble = n => /pond|lake|creek|brook|water|sand/i.test(n) && !/bridge/i.test(n);
-function hazardMarks(h, v, back, W, H) {
-  const at = L.hazards(h, back).filter(z => isTrouble(z.name)).flatMap(z => {
-    const name = /sand/.test(z.name) ? 'Sand' : (z.name.match(/pond|lake|creek|brook|water/i) || [z.name])[0].replace(/^./, c => c.toUpperCase()), a = toScreen(v, L.along(h, back - z.reach)), b = toScreen(v, L.along(h, back - z.clear));
-    if (z.reach === z.clear) return [{ p: a, s: `${name} ${z.reach}` }];
-    if (!z.reach) return [{ p: b, s: `Clear ${z.clear}` }];
-    if (Math.abs(a[1] - b[1]) < 20) return [{ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s: `${name} ${z.reach}–${z.clear}` }];
-    return [{ p: a, s: `${name} ${z.reach}` }, { p: b, s: `Clear ${z.clear}` }];
+const inReach = (z, clubs) => isTrouble(z.name) && z.reach <= (clubs.length ? clubs[0].yds + 20 : 270);
+function hazardMarks(h, v, back, W, H, clubs) {
+  const at = L.hazards(h, back).filter(z => inReach(z, clubs)).map(z => {
+    const name = /sand/.test(z.name) ? 'Sand' : (z.name.match(/pond|lake|creek|brook|water/i) || [z.name])[0].replace(/^./, c => c.toUpperCase());
+    return { p: toScreen(v, L.along(h, back - (z.reach || z.clear))), s: z.reach === z.clear ? `${name} ${z.reach}` : z.reach ? `${name} ${z.reach}–${z.clear}` : `${name} to ${z.clear}` };
   }).filter(z => z.p[1] > 40 && z.p[1] < H - 10).sort((a, b) => b.p[1] - a.p[1]);
   let y = H - (S.round ? 74 : 12), g = '';
   for (const z of at) {
     y = Math.min(y, z.p[1] + 5); if (y < 66) break;
     const x = 12 + z.s.length * 7.6;
-    if (z.p[0] > x) g += `<path d="M${x} ${(y - 5).toFixed(1)}L${z.p[0].toFixed(1)} ${z.p[1].toFixed(1)}" stroke="#1f5a85" stroke-width="2" stroke-dasharray="5 4"/>`;
+    if (z.p[0] > x) g += `<path d="M${x} ${(y - 5).toFixed(1)}L${z.p[0].toFixed(1)} ${z.p[1].toFixed(1)}" stroke="#1f5a85" stroke-width="1.4" stroke-dasharray="2 4"/>`;
     g += `<text x="8" y="${y.toFixed(1)}" font-size="14" font-weight="700" fill="#1f5a85" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round" class="hz">${esc(z.s)}</text>`;
     y -= 19;
   }
@@ -176,19 +173,19 @@ function drawPlay() {
   if (!U.v || U.v.auto) U.v = { ...fitView(h, W, H), auto: true };
   const v = U.v, c = Math.cos(v.a) * v.k, s = Math.sin(v.a) * v.k;
   $('#world').setAttribute('transform', `matrix(${c} ${s} ${-s} ${c} ${v.x} ${v.y})`);
-  let g = marks(h, v, o.back);
-  let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : `From the ${S.tee} tee`;
+  let g = marks(h, v, o.back, target && toScreen(v, target));
+  let chip = o.gps ? `GPS, within ${U.gps.acc} yds` : U.gpsOn ? (o.away ? `Not on this hole. Using ${S.tee} tee` : 'Finding you…') : '';
   U.spot = target ? toScreen(v, target) : null;
   // Everywhere the club in play reaches from you. A picked club stays while you move the target, so you can aim along it.
   const ring = inPlay(clubs, o, club);
   if (ring) {
-    const p = toScreen(v, o.p), q = toScreen(v, target || h.c), R = ring.yds / COURSE.yd * v.k, at = Math.atan2(q[1] - p[1], q[0] - p[0]), n = `${ring.tag} ${ring.yds}`;
+    const p = toScreen(v, o.p), q = toScreen(v, target || h.c), R = ring.yds / COURSE.yd * v.k, at = Math.atan2(q[1] - p[1], q[0] - p[0]), n = ring.tag;
     g += `<circle id="ring" cx="${p[0]}" cy="${p[1]}" r="${R}" fill="#fff" fill-opacity=".1" stroke="#14231b" stroke-opacity=".55" stroke-width="5"/><circle cx="${p[0]}" cy="${p[1]}" r="${R}" fill="none" stroke="#ffd84d" stroke-width="2.5"/>`;
     // Label it on the ring, to the right if that is on screen: hazards are labelled down the left.
     const spots = [1, -1].flatMap(d => [85, 110, 60].map(w => { const t = at + d * w / Math.max(R, w); return [p[0] + R * Math.cos(t), p[1] + R * Math.sin(t)]; })), l = spots.find(z => z[0] > 34 && z[0] < W - 34 && z[1] > 62 && z[1] < H - 70);
     if (l) g += txt(l[0], l[1] - 8, n, { z: 14 });
   }
-  g += hazardMarks(h, v, o.back, W, H);
+  g += hazardMarks(h, v, o.back, W, H, clubs);
   if (target) {
     const a = toScreen(v, o.p), b = toScreen(v, target), e = toScreen(v, h.c), d1 = L.dist(o.p, target), d2 = L.dist(target, h.c);
     g += `<path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#fff" stroke-width="4"/><path d="M${a.join(' ')}L${b.join(' ')}${d2 > 3 ? 'L' + e.join(' ') : ''}" fill="none" stroke="#c2410c" stroke-width="2"/>`;
@@ -200,19 +197,23 @@ function drawPlay() {
     if (U.target) chip = `${Math.round(d1)} to there, ${Math.round(d2)} left`;
   }
   if (o.gps) { const p = toScreen(v, o.p); g += `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="#1a73e8" stroke="#fff" stroke-width="3"/>`; }
-  $('#over').innerHTML = g; $('#chip').textContent = chip;
+  $('#over').innerHTML = g; $('#chip').textContent = chip; $('#chip').hidden = !chip; $('#fit').hidden = !(U.target || U.ring || !U.v.auto);
 }
+const about = c => (c.from === 'guess' ? '~' : '') + c.yds; // ~ marks a distance the app worked out
 function panel(h, o, clubs, pl, club, target) {
-  const hz = L.hazards(h, o.back).slice(0, 3), P = $('#panel'), sc = $('.clubs') ? $('.clubs').scrollLeft : 0;
+  const hz = L.hazards(h, o.back).filter(z => !inReach(z, clubs) && z.reach > 0).slice(0, 2), P = $('#panel'), sc = $('.clubs') ? $('.clubs').scrollLeft : 0;
   let s = '';
   if (!clubs.length) s += `<p class="row"><span style="flex:1">Add a distance or two for club suggestions.</span><button id="toBag" class="main" style="flex:none">Set up bag</button></p>`;
   else {
     if (U.target) { const d = L.dist(o.p, U.target), n = L.nearest(clubs, d); s += d > clubs[0].yds + 15 ? `<p>That spot is ${Math.round(d)}, past your longest club (${clubs[0].yds}).</p>` : `<p><b>${esc(n.name)}</b> goes about ${n.yds}. That spot is ${Math.round(d)}.</p>`; }
     else if (U.club) s += `<p><b>${esc(club.name)}</b> goes about ${club.yds}.</p>`;
-    else if (pl.length) s += `<p>${pl.map((x, i) => `<b>${i + 1}. ${esc(x.club.name)}</b> ${x.club.yds}${x.club.from === 'guess' ? '*' : ''}. ${esc(x.why)}`).join('<br>')}${pl.some(x => x.club.from === 'guess') ? '<br><span class="muted">* estimated distance</span>' : ''}</p>`;
+    else if (pl.length) { // The next shot in full, the rest in a line. What it leaves is just below.
+      const w = pl[0].why.replace(/(, )?leaves \d+\.$/i, '').replace(/\.$/, '');
+      s += `<p><b>${esc(pl[0].club.name)}</b> ${about(pl[0].club)}${w ? `, ${esc(w[0].toLowerCase() + w.slice(1))}` : ''}${pl.length > 1 ? `, then ${pl.slice(1).map(x => esc(x.club.name)).join(', ')}` : ''}</p>`;
+    }
     const lf = target && L.dist(target, h.c) > h.depth / 2 + 3 ? L.greenFrom(h, target) : null;
     if (lf) s += `<p class="left"><span>Leaves</span> <b>${Math.round(lf.front)}</b> front <b>${Math.round(lf.centre)}</b> centre <b>${Math.round(lf.back)}</b> back</p>`;
-    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${c.id === (inPlay(clubs, o, club) || {}).id ? 'on' : ''}">${c.tag}<small>${c.yds}${c.from === 'guess' ? '*' : ''}</small></button>`).join('')}</div>`;
+    s += `<div class="clubs">${clubs.map(c => `<button data-c="${c.id}" class="${c.id === (inPlay(clubs, o, club) || {}).id ? 'on' : ''}">${c.tag}<small>${about(c)}</small></button>`).join('')}</div>`;
   }
   if (S.round && shotsOf(S.round, h).length) s += loggedRow(S.round, h);
   if (hz.length) s += `<p class="muted" style="margin:0 0 8px">${hz.map(z => `${esc(z.name)} <b>${z.reach === z.clear ? z.reach : z.reach + '–' + z.clear}</b>`).join(' &nbsp; ')}</p>`;

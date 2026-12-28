@@ -59,8 +59,7 @@ function drawHole(p, h, x0, y0, W, H, pl) {
     tone('#3f6b3d', 1, 1.05, 1); tone('#2f6a3a', 1, 1, 0); tone('#4d8d50', 1, .55, -1);
     for (const [x, y, n] of h.labels) { const q = T([x, y]); p.text(q[0], q[1] + 4, n, 12, { bold: 1, align: .5, col: '#ffffff', halo: '#1f5a85' }); }
     const tee = teeOf(h);
-    for (let m = 50; m < tee[1] - 25; m += 50) {
-      if (m > 200 && m % 100 && h.par > 4) continue;
+    for (let m = 50; m < Math.min(tee[1] - 25, 251); m += 50) {
       const q = T(L.along(h, m)), f = { 100: '#b8281f', 150: '#ffffff', 200: '#2456a6' }[m] || '#14231b';
       p.shape([[[q[0], q[1] - 5.5], [q[0] + 5.5, q[1]], [q[0], q[1] + 5.5], [q[0] - 5.5, q[1]]]], f, m === 150 ? '#14231b' : '#ffffff', 1);
       p.text(q[0] + 10, q[1] + 4.3, m, 12, { bold: 1, halo: '#ffffff' });
