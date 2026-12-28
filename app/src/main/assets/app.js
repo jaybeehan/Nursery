@@ -343,11 +343,13 @@ function entry() {
     ${h.par > 3 ? `<h2>Tee shot</h2><div class="opt">${[['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right'], ['short', 'Short']].map(([k, n]) => `<button data-t="${k}" class="${s.tee === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
     <h2>${x.n ? `${x.s} after ${x.n}, ${over(x.s - x.p)}` : 'No scores yet'}</h2>
     <div class="opt">${COURSE.holes.map(q => `<button data-h="${q.n}" style="flex:0 0 14%;min-width:0;padding:2px 0;line-height:1.15" class="${q.n === h.n ? 'on' : ''}"><small style="color:var(--soft);font-weight:500">${q.n}</small><br>${(rd.holes[q.n] || {}).score || '·'}</button>`).join('')}</div>
+    <h2>Tees played</h2><div class="opt">${L.TEES.map(q => `<button data-tee="${q}" class="${q === rd.tee ? 'on' : ''}">${teeDot(q)}${q}</button>`).join('')}</div>
     <div class="row" style="margin-top:20px"><button id="del">Delete round</button><button class="main" id="done">${old ? 'Done' : 'Finish round'}</button></div></div>`;
   const mv = n => { U.hole = (n + 17) % 18 + 1; U.v = null; U.target = null; U.club = null; if (S.round) { S.round.at = U.hole; save(); } render(); };
   $('#p').onclick = () => mv(U.hole - 1); $('#n').onclick = () => mv(U.hole + 1);
   view.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, d = +b.dataset.d, m = +b.dataset.m; set(k, s[k] == null ? +b.dataset.f + (k === 'pen' && d > 0 ? 1 : 0) : Math.max(m, s[k] + d)); });
   view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => set('tee', s.tee === b.dataset.t ? null : b.dataset.t));
+  view.querySelectorAll('[data-tee]').forEach(b => b.onclick = () => { rd.tee = b.dataset.tee; save(); render(); });
   view.querySelectorAll('[data-h]').forEach(b => b.onclick = () => mv(+b.dataset.h));
   $('#done').onclick = () => { if (old) U.editRound = null; else if (x.n) { S.rounds.push(S.round); S.round = null; } else return toast('Enter a score first'); save(); render(); view.scrollTop = 0; };
   $('#del').onclick = () => { if (!confirm('Delete this round?')) return; if (old) { S.rounds.splice(U.editRound, 1); U.editRound = null; } else S.round = null; save(); render(); };
