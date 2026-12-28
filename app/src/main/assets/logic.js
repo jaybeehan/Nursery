@@ -164,11 +164,22 @@
   // Logged shots are { c: club id, p: map position if GPS was good }. Any can be missing, so a
   // distance needs a position for a shot and for the next one, and must be near what the club
   // usually goes: a skipped shot reads far too long and a mishit far too short.
-  function shotYards(shots, clubs) {
+  function shotYards(shots, clubs, end) { // end: where the last one finished, once you are on the green
     return (shots || []).map((s, i, a) => {
-      const q = a[i + 1], yds = s.p && q && q.p ? Math.round(dist(s.p, q.p)) : null, usual = (clubs.find(c => c.id === s.c) || {}).yds;
-      return { c: s.c, yds, full: !!(yds && usual && yds >= usual * 0.75 && yds <= usual * 1.3) };
+      const q = i + 1 < a.length ? a[i + 1].p : end, yds = s.p && q ? Math.round(dist(s.p, q)) : null, k = clubs.find(c => c.id === s.c) || {}, usual = k.yds, [lo, hi] = k.from === 'guess' ? [0.65, 1.4] : [0.75, 1.3]; // An estimate may be well off, so allow more.
+      return { c: s.c, yds, full: !!(yds && usual && yds >= usual * lo && yds <= usual * hi) };
     });
+  }
+  // Yards from a point to the edge of the green, 0 when on it.
+  function offGreen(h, p) {
+    const g = h.green; let inside = false, best = Infinity;
+    for (let i = 0, j = g.length - 1; i < g.length; j = i++) {
+      const a = g[i], b = g[j];
+      if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+      const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l)) : 0;
+      best = Math.min(best, dist(p, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]));
+    }
+    return inside ? 0 : best;
   }
   // How each club off the tee works out on par 4s and 5s. The first logged shot is the tee shot, unless GPS says otherwise.
   function teeClubs(rounds, holeOf) {
@@ -216,7 +227,7 @@
     return { index: indexOf(diffs), count: diffs.length, used: t ? t[0] : 0, diffs, skipped };
   }
 
-  const api = { shotYards, teeClubs, handicap, courseHandicap, indexOf, cap, TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
+  const api = { offGreen, shotYards, teeClubs, handicap, courseHandicap, indexOf, cap, TEES, CLUBS, DEFAULT_ON, clubName, dist, toMap, toGps, along, progress, greenFrom, distances, playable, nearest, plan, hazards, stats };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

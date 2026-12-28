@@ -54,13 +54,20 @@ function origin(h) {
 }
 window.onGps = (lat, lon, acc) => {
   const p = L.toMap(lat, lon);
-  U.gps = { raw: p, p: [p[0] + S.offset[0], p[1] + S.offset[1]], acc: Math.round(acc * 1.0936) };
+  U.gps = { raw: p, p: [p[0] + S.offset[0], p[1] + S.offset[1]], acc: Math.round(acc * 1.0936), t: Date.now() };
+  if (U.wait && Date.now() > U.wait.until) U.wait = null;
+  if (U.wait && fixed()) { U.wait.shot.p = spot(U.gps.p); U.wait = null; save(); }
   if (U.tab === 'play' && U.seg === 'map' && !drag.size) {  drawPlay(); }
 };
 window.onGpsState = m => { if (m !== 'on') { U.gpsOn = false; U.gps = null; if (m) toast(m); if (U.tab === 'play') render(); } };
+// A reading good enough to measure from. The first moment after the phone wakes still holds the last place it knew.
+const fixed = () => U.gpsOn && U.gps && U.gps.acc <= 15 && Date.now() - U.gps.t < 4000;
+const spot = p => p.map(x => Math.round(x * 10) / 10);
+// A round turns GPS on by itself, unless you switched it off.
+const roundGps = () => { if (Droid && S.round && S.gps !== false && !U.gpsOn) { U.gpsOn = true; Droid.gpsOn(); } };
 let webWatch = null;
 function toggleGps() {
-  U.gpsOn = !U.gpsOn; U.gps = null; U.target = null;
+  U.gpsOn = !U.gpsOn; U.gps = null; U.target = null; S.gps = U.gpsOn; save();
   if (Droid) U.gpsOn ? Droid.gpsOn() : Droid.gpsOff();
   else if (navigator.geolocation) {
     if (U.gpsOn) webWatch = navigator.geolocation.watchPosition(x => onGps(x.coords.latitude, x.coords.longitude, x.coords.accuracy), () => onGpsState('No location available'), { enableHighAccuracy: true });
@@ -226,20 +233,31 @@ function panel(h, o, clubs, pl, club, target) {
   $('#shot').onclick = () => measure(club);
   // The club on the button: the one you picked, the one that fits your target, or the next one in the plan.
   const n = shotsOf(S.round, h).length, next = U.club ? club : clubs.find(x => x.id === U.ring) || ( U.target ? L.nearest(clubs, L.dist(o.p, U.target)) : ((!o.gps && pl[Math.min(n, pl.length - 1)]) || pl[0] || {}).club);
-  $('#log').hidden = !(S.round && next);
-  if (next) { $('#log').textContent = `Hit ${next.tag}`; $('#log').setAttribute('aria-label', `Log ${next.name}`); }
-  $('#log').onclick = () => { logShot(S.round, h, next.id, o.gps && U.gps.acc <= 15 ? U.gps.p : null); U.club = null; U.ring = null; U.target = null; toast(`Shot ${n + 1}: ${next.name}`); drawPlay(); };
+  // By the green, one tap ends the last shot. A cart stays off the green, so then it counts to the middle.
+  const log = $('#log'), rec = (S.round && S.round.holes[h.n]) || {}, last = shotsOf(S.round, h).at(-1), off = o.gps ? L.offGreen(h, o.p) : 99, picked = U.club || U.ring || U.target;
+  const atGreen = !picked && !rec.end && last && last.p && off < 25 && L.dist(last.p, h.c) > 30, done = !picked && rec.end;
+  log.hidden = !(S.round && (next || done || atGreen));
+  if (done) { log.textContent = 'Enter score'; log.onclick = () => { U.tab = 'card'; render(); view.scrollTop = 0; }; }
+  else if (atGreen) { log.textContent = 'On the green'; log.onclick = () => { if (!fixed()) return toast('Waiting for GPS'); rec.end = spot(off === 0 ? U.gps.p : h.c); save(); drawPlay(); }; }
+  else if (next) {
+    log.textContent = `Hit ${next.tag}`;
+    log.onclick = () => {
+      const ok = o.gps && fixed(); logShot(S.round, h, next.id, ok ? U.gps.p : null);
+      U.wait = !ok && U.gpsOn && !o.away ? { shot: shotsOf(S.round, h).at(-1), until: Date.now() + 15000 } : null;
+      U.club = null; U.ring = null; U.target = null; toast(`Shot ${n + 1}: ${next.name}`); drawPlay();
+    };
+  }
   const un = $('#panel .undo'); if (un) un.onclick = () => { undoShot(S.round, h); drawPlay(); };
 }
 /* clubs used, always optional */
 const shotsOf = (rd, h) => (rd && rd.holes[h.n] && rd.holes[h.n].shots) || [];
-function logShot(rd, h, c, p) { const s = rd.holes[h.n] = { ...(rd.holes[h.n] || {}), par: h.par }; s.shots = [...(s.shots || []), p ? { c, p: p.map(x => Math.round(x * 10) / 10) } : { c }]; save(); }
-function undoShot(rd, h) { const s = rd.holes[h.n]; s.shots = s.shots.slice(0, -1); save(); }
+function logShot(rd, h, c, p) { const s = rd.holes[h.n] = { ...(rd.holes[h.n] || {}), par: h.par }; s.shots = [...(s.shots || []), p ? { c, p: spot(p) } : { c }]; delete s.end; save(); }
+function undoShot(rd, h) { const s = rd.holes[h.n]; U.wait = null; if (s.end) delete s.end; else s.shots = s.shots.slice(0, -1); save(); }
 const tagOf = id => { const c = L.CLUBS.find(c => c[0] === id); return c ? c[3] || c[0] : id; };
-const loggedRow = (rd, h) => `<div class="logged"><span>${L.shotYards(shotsOf(rd, h), L.distances(S.bag)).map(x => `<b>${esc(tagOf(x.c))}</b>${x.yds ? ' ' + x.yds : ''}`).join(' › ')}</span><button class="undo">Undo</button></div>`;
+const loggedRow = (rd, h) => `<div class="logged"><span>${L.shotYards(shotsOf(rd, h), L.distances(S.bag), rd.holes[h.n].end).map(x => `<b>${esc(tagOf(x.c))}</b>${x.yds ? ' ' + x.yds : ''}`).join(' › ')}</span><button class="undo">Undo</button></div>`;
 // At the end of a round, offers the normal-looking GPS distances to the bag in one question.
 function learn(rd) {
-  const clubs = L.distances(S.bag), got = Object.values(rd.holes).flatMap(s => L.shotYards(s.shots, clubs)).filter(x => x.full && S.bag[x.c]);
+  const clubs = L.distances(S.bag), got = Object.values(rd.holes).flatMap(s => L.shotYards(s.shots, clubs, s.end)).filter(x => x.full && S.bag[x.c]);
   if (!got.length || !confirm(`GPS measured ${got.length} normal shot${got.length > 1 ? 's' : ''}:\n\n${got.map(x => `${tagOf(x.c)} ${x.yds}`).join(', ')}\n\nAdd ${got.length > 1 ? 'them' : 'it'} to your bag distances?`)) return;
   for (const x of got) S.bag[x.c].shots = [...S.bag[x.c].shots, x.yds].slice(-40);
 }
@@ -389,7 +407,7 @@ function card() {
   $('#impS').onclick = pickFile;
   $('#addS').onclick = () => { U.addScore = { i: -1 }; render(); view.scrollTop = 0; };
   view.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { U.addScore = { i: +b.dataset.o }; render(); view.scrollTop = 0; });
-  $('#new').onclick = () => { S.round = { date: today(), tee: S.tee, at: U.hole, holes: {} }; save(); render(); };
+  $('#new').onclick = () => { S.round = { date: today(), tee: S.tee, at: U.hole, holes: {} }; save(); roundGps(); render(); };
   view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { U.editRound = +b.dataset.r; render(); });
 }
 function entry() {
@@ -520,5 +538,5 @@ window.onBack = () => {
   return false;
 };
 addEventListener('resize', () => { if (U.tab === 'play' && U.seg !== 'notes') { U.v = null; render(); } });
-if (Droid) { Droid.keepAwake(S.awake); checkUpdate(false); }
+if (Droid) { Droid.keepAwake(S.awake); checkUpdate(false); roundGps(); }
 render();

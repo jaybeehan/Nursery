@@ -74,3 +74,10 @@ test('tee clubs count scored par 4s and 5s, and skip a first shot logged away fr
   const t = L.teeClubs([rd], n => C.holes[n - 1]);
   assert.equal(t.length, 1); assert.equal(t[0].plays, 2); assert.equal(t[0].avg, 1.5);
 });
+test('the green ends the last shot, and an estimated club gets more room', () => {
+  const at = y => [1000, 1000 + y / C.yd], shots = [{ c: '7I', p: at(0) }];
+  assert.equal(L.shotYards(shots, [{ id: '7I', yds: 200, from: 'guess' }], at(140))[0].full, true);
+  assert.equal(L.shotYards(shots, [{ id: '7I', yds: 200, from: 'you' }], at(140))[0].full, false);
+  assert.equal(L.shotYards(shots, [{ id: '7I', yds: 150 }])[0].yds, null);
+  for (const h of C.holes) { assert.equal(L.offGreen(h, h.c), 0); assert.ok(L.offGreen(h, L.along(h, 100)) > 50); }
+});
