@@ -125,7 +125,7 @@ function holeArt(h, a) {
   const q = h.art, ns = 'vector-effect="non-scaling-stroke"', green = 'M' + h.green.map(p => p.join(' ')).join('L') + 'Z';
   const lit = [-(Math.cos(a) + Math.sin(a)) * 3.2, (Math.sin(a) - Math.cos(a)) * 3.2];
   return `<path d="${q.land}" fill="#79a765" stroke="#4d7c47" stroke-width="2" ${ns}/>${q.reed ? `<path d="${q.reed}" fill="#a9ad6c" fill-rule="evenodd"/>` : ''}<path d="${q.fair}" fill="#a9d088" stroke="#8fbd70" ${ns}/><path d="${q.pads}" fill="#a9d088" stroke="#5f8f52" ${ns}/>` +
-    (q.hollow ? `<path d="${q.hollow}" fill="#a8b27a" stroke="#6f7c4c" ${ns}/>` : '') + `<path d="${q.water}" fill="#4f97c9" fill-rule="evenodd" stroke="#2f6f9e" stroke-width="1.5" ${ns}/>` +
+    (q.ditch ? `<path d="${q.ditch}" fill="#8f7a52" stroke="#5f5135" ${ns}/>` : '') + (q.hollow ? `<path d="${q.hollow}" fill="#a8b27a" stroke="#6f7c4c" ${ns}/>` : '') + `<path d="${q.water}" fill="#4f97c9" fill-rule="evenodd" stroke="#2f6f9e" stroke-width="1.5" ${ns}/>` +
     (q.sand ? `<path d="${q.sand}" fill="#f0dfae" stroke="#a88d4c" ${ns}/>` : '') + (q.path ? `<path d="${q.path}" fill="#d9d3c3" stroke="#8f8a78" stroke-width=".7" ${ns}/>` : '') +
     `<path d="${green}" fill="#d9efb4" stroke="#bfe08f" stroke-width="${(5 / COURSE.yd).toFixed(1)}" stroke-linejoin="round"/><path d="${green}" fill="#d9efb4" stroke="#4d7c47" stroke-width="1.5" ${ns}/>` +
     `<path d="${blobs(q.trees, 1.05, -lit[0], -lit[1])}" fill="#3f6b3d"/><path d="${blobs(q.trees, 1, 0, 0)}" fill="#2f6a3a"/><path d="${blobs(q.trees, .55, lit[0], lit[1])}" fill="#4d8d50"/>`;
@@ -148,7 +148,7 @@ const isTrouble = n => /pond|lake|creek|brook|water|sand/i.test(n) && !/bridge/i
 const inReach = (z, clubs) => isTrouble(z.name) && z.reach <= (clubs.length ? clubs[0].yds + 20 : 270);
 function hazardMarks(h, v, back, W, H, clubs) {
   const at = L.hazards(h, back).filter(z => inReach(z, clubs)).map(z => {
-    const name = /sand/.test(z.name) ? 'Sand' : (z.name.match(/pond|lake|creek|brook|water/i) || [z.name])[0].replace(/^./, c => c.toUpperCase());
+    const name = /sand/.test(z.name) ? 'Sand' : /^dry/i.test(z.name) ? 'Dry creek' : (z.name.match(/pond|lake|creek|brook|water/i) || [z.name])[0].replace(/^./, c => c.toUpperCase());
     return { p: toScreen(v, L.along(h, back - (z.reach || z.clear))), s: z.reach === z.clear ? `${name} ${z.reach}` : z.reach ? `${name} ${z.reach}–${z.clear}` : `${name} to ${z.clear}` };
   }).filter(z => z.p[1] > 40 && z.p[1] < H - 10).sort((a, b) => b.p[1] - a.p[1]);
   let y = H - (S.round ? 74 : 12), g = '';

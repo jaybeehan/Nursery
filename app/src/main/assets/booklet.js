@@ -51,6 +51,7 @@ function drawHole(p, h, x0, y0, W, H, pl) {
   const d = 3.2 * v.k, tone = (c, f, k, s) => p.dots(tr.map(t => [t[0] + s * d, t[1] + s * d, t[2] * k]), c);
   p.box(x0, y0, W, H, () => {
     p.shape(R(a.land), '#79a765', '#4d7c47', 1.6); if (a.reed) p.shape(R(a.reed), '#a9ad6c', null, 0, true); p.shape(R(a.fair), '#a9d088', '#8fbd70', .8); p.shape(R(a.pads), '#a9d088', '#5f8f52', .8);
+    if (a.ditch) p.shape(R(a.ditch), '#8f7a52', '#5f5135', .7);
     if (a.hollow) p.shape(R(a.hollow), '#a8b27a', '#6f7c4c', .8);
     p.shape(R(a.water), '#4f97c9', '#2f6f9e', 1, true);
     if (a.sand) p.shape(R(a.sand), '#f0dfae', '#a88d4c', .8);

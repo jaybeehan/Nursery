@@ -104,7 +104,7 @@
   function plan(h, back, bag, opts) {
     const clubs = playable(bag), shots = [], trusted = opts && opts.trusted;
     if (!clubs.length) return shots;
-    const cross = h.cross.filter(w => w[1] < back);
+    const cross = h.cross.filter(w => w[1] < back), wet = h.dry ? 'creek bed' : 'water';
     let left = back, tee = !opts || opts.tee !== false;
     for (let i = 0; i < 7 && left > 0; i++) {
       const usable = tee ? clubs : clubs.filter(c => c.id !== 'D');
@@ -112,7 +112,7 @@
       if (h.par === 3 || left <= usable[0].yds + 8) {
         const c = nearest(usable, left);
         const warn = cross.some(w => w[1] < left && left - c.yds > w[0] - 6);
-        const why = warn ? 'You may not carry the water. Lay up if in doubt.' : left < 40 ? `Chip from ${Math.round(left)}.` : c.yds - left > 12 ? `Easy swing from ${Math.round(left)}.` : left - c.yds > 12 ? 'May come up short.' : 'At the green.';
+        const why = warn ? `You may not carry the ${wet}. Lay up if in doubt.` : left < 40 ? `Chip from ${Math.round(left)}.` : c.yds - left > 12 ? `Easy swing from ${Math.round(left)}.` : left - c.yds > 12 ? 'May come up short.' : 'At the green.';
         shots.push({ club: c, from: left, left: 0, why });
         break;
       }
@@ -134,8 +134,8 @@
       const leaves = Math.round(dist(along(h, best.land), h.c)); // Straight at the green, as the map shows it.
       const next = cross.filter(w => w[1] < left).sort((a, b) => b[1] - a[1])[0];
       let why = 'Leaves ' + leaves + '.';
-      if (next && best.land >= next[1]) why = 'Short of the water, leaves ' + leaves + '.';
-      else if (next && best.land < next[0]) why = 'Carries the water, leaves ' + leaves + '.';
+      if (next && best.land >= next[1]) why = 'Short of the ' + wet + ', leaves ' + leaves + '.';
+      else if (next && best.land < next[0]) why = 'Carries the ' + wet + ', leaves ' + leaves + '.';
       else if (tee && h.corner && best.land < h.corner + 40) why = 'To the corner, leaves ' + leaves + '.';
       shots.push({ club: best.c, from: left, left: best.land, why });
       left = best.land; tee = false;
